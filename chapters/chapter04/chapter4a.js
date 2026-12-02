@@ -1,10 +1,12 @@
 /* #############################################################
-Chapter 4a: Learning Topology — POINTS
+Chapter 4a: Dynamic Triangle
 
 Topics:
-- Making Points
+- Adding a basic UI to manipulate
+- Vertex positions
 ###############################################################
 */
+
 
 // =============================================================
 // SHADER
@@ -75,6 +77,7 @@ class MeshObject {
         // CPU Data
         this.vertexData = options.vertexData;
         this.indexData = options.indexData || null;
+        this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
 
         // GPU Data
@@ -94,7 +97,7 @@ class MeshObject {
         // Vertex Buffer
         this.vbo = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl.STATIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl[this.dataUsage]);
 
         // Vertex Array
         this.vao = gl.createVertexArray();
@@ -120,6 +123,12 @@ class MeshObject {
         // Draw Configuration
         this.drawMode = gl[this.drawMode];
         this.drawType = gl[this.drawType];
+    }
+
+    updateVertexData(gl, data) {
+        this.vertexData = data;
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
     }
 
     draw(gl) {
@@ -225,11 +234,58 @@ class RenderSystem {
 }
 
 // =============================================================
+// GUI
+// =============================================================
+class GUI {
+    constructor(options = {}) {
+        this.renderSystem = options.renderSystem;
+        this.gui = new lil.GUI();
+        this.state = {
+            v0x: -0.5, v0y: 0.0,
+            v1x: 0.0, v1y: 0.5,
+            v2x: 0.5, v2y: 0.0
+        };
+        this.createGUIFolder();
+        this.onUpdateGUI();
+    }
+
+    createGUIFolder() {
+        const triangle = this.renderSystem.getMeshObject("triangle");
+
+        const triangleFolder = this.gui.addFolder("Triangle");
+        const vertex0Folder = triangleFolder.addFolder("Vertex 0");
+        vertex0Folder.add(this.state, "v0x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex0Folder.add(this.state, "v0y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+
+        const vertex1Folder = triangleFolder.addFolder("Vertex 1");
+        vertex1Folder.add(this.state, "v1x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex1Folder.add(this.state, "v1y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+
+        const vertex2Folder = triangleFolder.addFolder("Vertex 2");
+        vertex2Folder.add(this.state, "v2x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex2Folder.add(this.state, "v2y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+    }
+
+    onUpdateGUI() {
+        const triangle = this.renderSystem.getMeshObject("triangle");
+
+        const vertexData = new Float32Array([
+            this.state.v0x, this.state.v0y,
+            this.state.v1x, this.state.v1y,
+            this.state.v2x, this.state.v2y
+        ]);
+
+        triangle.updateVertexData(this.renderSystem.gl, vertexData);
+    }
+}
+
+// =============================================================
 // APP
 // =============================================================
 class App {
     constructor() {
         this.renderSystem = null;
+        this.gui = null;
         this.init();
         this.play();
     }
@@ -241,6 +297,10 @@ class App {
         this.createScene();
         this.renderSystem.init();
 
+        this.gui = new GUI({
+            renderSystem: this.renderSystem
+        });
+
     }
 
     createShaders() {
@@ -250,7 +310,6 @@ class App {
                 in vec2 a_position;
 
                 void main() {
-                    gl_PointSize = 8.0;
                     gl_Position = vec4(a_position, 0.0, 1.0);
                 }
             `,
@@ -281,26 +340,26 @@ class App {
 
     createScene() {
         // Meshes
-        const points = new MeshObject({
+        const triangle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
-            /*
-                 v0          v2          v4
-            
-                      v1          v3          v5
-            */
-
+            // CPU DATA
             vertexData: new Float32Array([
-                -0.6,  0.2,     // v0
-                -0.4, -0.2,     // v1
-                -0.2,  0.2,     // v2
-                0.0, -0.2,      // v3
-                0.2,  0.2,      // v4
-                0.4, -0.2       // v5
+                /*
+                        v2
+                        /\
+                       /  \
+                      /    \
+                    v0------v1
+                */
+                
+                -0.5, 0.0,
+                 0.0, 0.5,
+                 0.5, 0.0   
             ]),
 
             indexData: new Uint16Array([
-                0, 1, 2, 3, 4, 5
+                0, 1, 2
             ]),
 
             vertexBufferLayout: [
@@ -314,11 +373,11 @@ class App {
                 }
             ],
 
-            drawMode: "POINTS",
+            drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("points",points);
+        this.renderSystem.addMeshObject("triangle",triangle);
     }
     
     play() {

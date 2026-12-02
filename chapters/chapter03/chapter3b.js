@@ -1,12 +1,10 @@
 /* #############################################################
-Chapter 3b: Creating a Rectangle Using Triangles
+Chapter 3b: Learning Topology — LINES
 
 Topics:
-- Rectangle using Triangles
-- drawArrays()
+- Making Lines Parallel
 ###############################################################
 */
-
 
 // =============================================================
 // SHADER
@@ -76,14 +74,15 @@ class MeshObject {
     constructor(options = {}) {
         // CPU Data
         this.vertexData = options.vertexData;
+        this.indexData = options.indexData || null;
         this.vertexBufferLayout = options.vertexBufferLayout || [];
 
         // GPU Data
         this.shader = options.shader;
         this.drawMode = options.drawMode || "TRIANGLES";
-        this.drawCount = options.drawCount;
+        this.drawCount = options.drawCount || 0;
         this.drawOffset = options.drawOffset || 0;
-        this.indexType = options.indexType || "UNSIGNED_SHORT";
+        this.drawType = options.drawType || "UNSIGNED_SHORT";
 
         // GPU Resources
         this.vao = null;
@@ -109,15 +108,29 @@ class MeshObject {
             gl.vertexAttribPointer(location, layout.size, gl[layout.type], layout.normalized, layout.stride, layout.offset);
         }
 
+        // Index Buffer
+        if(this.indexData) {
+            this.ibo = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl.STATIC_DRAW);
+            // also set draw count to index counts
+            this.drawCount = this.indexData.length;
+        }
+
         // Draw Configuration
         this.drawMode = gl[this.drawMode];
-        this.indexType = gl[this.indexType];
+        this.drawType = gl[this.drawType];
     }
 
     draw(gl) {
         gl.useProgram(this.shader.program);
         gl.bindVertexArray(this.vao);
-        gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
+        if(this.indexData) {
+            gl.drawElements(this.drawMode, this.drawCount, this.drawType, this.drawOffset);
+        }  
+        else {
+            gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
+        }   
     }
 }
 
@@ -267,27 +280,27 @@ class App {
 
     createScene() {
         // Meshes
-        const rectangle = new MeshObject({
+        const lines = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
+            /*
+                v0          v2          v4
+                  \          \          \
+                    \          \          \
+                    v1         v3         v5
+            */
+
             vertexData: new Float32Array([
+                -0.6,  0.2,     // v0
+                -0.4, -0.2,     // v1
+                -0.2,  0.2,     // v2
+                0.0, -0.2,      // v3
+                0.2,  0.2,      // v4
+                0.4, -0.2       // v5
+            ]),
 
-                /*
-                    v1--------v3
-                    | \        |
-                    |   \      |
-                    |     \    |
-                    |       \  |
-                    v0________v2
-                */
-
-                -0.5, 0.0,  // v0
-                -0.5, 0.5,  // v1
-                0.5, 0.0,  // v2
-
-                0.5, 0.0,  // v2
-                0.5, 0.5,  // v3
-                -0.5, 0.5   // v1
+            indexData: new Uint16Array([
+                0, 1, 2, 3, 4, 5
             ]),
 
             vertexBufferLayout: [
@@ -301,11 +314,11 @@ class App {
                 }
             ],
 
-            drawMode: "TRIANGLES",
-            drawCount: 6
+            drawMode: "LINES",
+            drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("rectangle",rectangle);
+        this.renderSystem.addMeshObject("lines",lines);
     }
     
     play() {

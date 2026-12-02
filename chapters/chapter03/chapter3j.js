@@ -1,14 +1,10 @@
 /* #############################################################
-Chapter 9f: 2D Camera
+Chapter 3j: Learning Topology — TRIANGLE_FAN
 
 Topics:
-- Introducing a 2D camera object
-- Defining camera bounds
-- Mapping camera bounds to clip space [-1,1]
-- Passing camera values to the shader
+- Fill a circle with TRIANGLE_FAN
 ###############################################################
 */
-
 
 // =============================================================
 // SHADER
@@ -20,7 +16,6 @@ class Shader {
 
         this.program = null;
         this.attributes = options.attributes || {};
-        this.uniforms = options.uniforms || {};
     }
 
     createShader(gl, type, source) {
@@ -65,71 +60,10 @@ class Shader {
         gl.deleteShader(fragmentShader);
         if(!this.program) return;
 
-        // save attribute locations
         for (const attribute of Object.values(this.attributes)) {
             attribute.location = gl.getAttribLocation(this.program, attribute.variable);
         }
 
-        // save uniform locations
-        for (const uniform of Object.values(this.uniforms)) {
-            uniform.location = gl.getUniformLocation(this.program, uniform.variable);
-        }
-    }
-
-    setUniform(gl, key, value) {
-        const uniform = this.uniforms[key];
-
-        if (!uniform || uniform.location === null) return;
-
-        switch (uniform.type) {
-            case "float":
-                gl.uniform1f(uniform.location, value);
-                break;
-
-            case "int": 
-                gl.uniform1i(uniform.location, value);
-                break;
-
-            case "vec2":
-                gl.uniform2fv(uniform.location, value);
-                break;
-
-            case "vec3":
-                gl.uniform3fv(uniform.location, value);
-                break;
-
-            case "vec4":
-                gl.uniform4fv(uniform.location, value);
-                break;
-
-            case "mat3":
-                gl.uniformMatrix3fv(uniform.location, false, value);
-                break;
-
-            case "mat4":
-                gl.uniformMatrix4fv(uniform.location, false, value);
-                break;
-
-            case "sampler2D":
-                gl.uniform1i(uniform.location, value);
-                break;
-        }
-    }
-}
-
-// =============================================================
-// CAMERA
-// =============================================================
-class Camera {
-    //camera pixel bounds
-    width = 0.0;
-    height = 0.0;
-
-    // FUNCTIONs
-    update(gl) {
-        // Match the camera's viewing region
-        this.width = gl.canvas.width;
-        this.height = gl.canvas.height;
     }
 }
 
@@ -141,9 +75,7 @@ class MeshObject {
         // CPU Data
         this.vertexData = options.vertexData;
         this.indexData = options.indexData || null;
-        this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
-        this.uniforms = options.uniforms || {};
 
         // GPU Data
         this.shader = options.shader;
@@ -162,7 +94,7 @@ class MeshObject {
         // Vertex Buffer
         this.vbo = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl[this.dataUsage]);
+        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl.STATIC_DRAW);
 
         // Vertex Array
         this.vao = gl.createVertexArray();
@@ -190,23 +122,8 @@ class MeshObject {
         this.drawType = gl[this.drawType];
     }
 
-    updateVertexData(gl, data) {
-        this.vertexData = data;
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-    }
-
-    setupShader(gl) {
-        gl.useProgram(this.shader.program);
-
-        for (const [key, value] of Object.entries(this.uniforms)) {
-            this.shader.setUniform(gl, key, value);
-        }
-    }
-
     draw(gl) {
-        this.setupShader(gl);
-
+        gl.useProgram(this.shader.program);
         gl.bindVertexArray(this.vao);
         if(this.indexData) {
             gl.drawElements(this.drawMode, this.drawCount, this.drawType, this.drawOffset);
@@ -214,6 +131,70 @@ class MeshObject {
         else {
             gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
         }   
+    }
+}
+
+// =============================================================
+// MATH UTILS
+// =============================================================
+class MathUtils {
+    static PI = Math.PI;
+    static TWO_PI = Math.PI * 2;
+
+    static degToRad(degrees) {
+        return degrees * MathUtils.PI / 180;
+    }
+
+    static radToDeg(radians) {
+        return radians * 180 / MathUtils.PI;
+    }
+
+    static createCircleGeometry(points = 100, radius = 0.5) {
+        let vertexData = new Float32Array(points * 2);
+        let indexData = new Uint16Array(points);
+
+        for (let i = 0; i < points; i++) {
+            const angle = (i / points) * (2 * Math.PI);
+
+            const pX = radius * Math.cos(angle);
+            const pY = radius * Math.sin(angle);
+
+            vertexData[i * 2] = pX;
+            vertexData[i * 2 + 1] = pY;
+            indexData[i] = i;
+        }
+
+        return { vertexData, indexData }
+    }
+
+    static createSolidCircleGeometry(points = 100, radius = 0.5) {
+        // 1 center + points perimeter vertices
+        let vertexData = new Float32Array((points + 1) * 2);
+        let indexData = new Uint16Array(points + 2);
+
+        // Center vertex
+        vertexData[0] = 0.0;
+        vertexData[1] = 0.0;
+        indexData[0] = 0;
+
+        // Perimeter vertices
+        for (let i = 0; i < points; i++) {
+            const angle = (i / points) * (2 * Math.PI);
+
+            const pX = radius * Math.cos(angle);
+            const pY = radius * Math.sin(angle);
+
+            const vertex = i + 1;
+
+            vertexData[vertex * 2] = pX;
+            vertexData[vertex * 2 + 1] = pY;
+            indexData[vertex] = vertex;
+        }
+
+        // Repeat First one again
+        indexData[points + 1] = 1;
+
+        return { vertexData, indexData }
     }
 }
 
@@ -227,10 +208,6 @@ class RenderSystem {
         this.clearColor = [];
         this.shaders = {};
         this.meshObjects = {};
-        this.camera = new Camera();
-        this.commonUniforms = {
-            cameraBounds: null
-        };
     }
 
     initWebgl() {
@@ -295,56 +272,19 @@ class RenderSystem {
         const gl = this.gl;
         // resize canvas
         this.resizeCanvasToDisplaySize();
-        // update camera
-        this.camera.update(gl);
     }
 
     render() {
         const gl = this.gl;
         // viewport
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-
         // Background
         gl.clearColor(this.clearColor[0],this.clearColor[1],this.clearColor[2],this.clearColor[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
-
-        // set common uniforms
-        this.commonUniforms["cameraBounds"] = [this.camera.width,this.camera.height];
-
-        // apply common uniforms to shaders
-        for(const shader of Object.values(this.shaders)){
-            gl.useProgram(shader.program);
-
-            for (const [key, value] of Object.entries(this.commonUniforms)) {
-                shader.setUniform(gl, key, value);
-            }
-        }
-        
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
             meshObject.draw(gl);
         }  
-    }
-}
-
-// =============================================================
-// GUI
-// =============================================================
-class GUI {
-    constructor(options = {}) {
-        this.renderSystem = options.renderSystem;
-        this.gui = new lil.GUI();
-        this.state = {};
-        this.createGUIFolder();
-        this.onUpdateGUI();
-    }
-
-    createGUIFolder() {
-        
-    }
-
-    onUpdateGUI() {
-        
     }
 }
 
@@ -354,7 +294,6 @@ class GUI {
 class App {
     constructor() {
         this.renderSystem = null;
-        this.gui = null;
         this.init();
         this.play();
     }
@@ -366,10 +305,6 @@ class App {
         this.createScene();
         this.renderSystem.init();
 
-        this.gui = new GUI({
-            renderSystem: this.renderSystem
-        });
-
     }
 
     createShaders() {
@@ -377,30 +312,17 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
-                uniform vec2 u_cameraBounds;
 
                 void main() {
-                    // Pixel space to [0, 1]
-                    vec2 zeroToOne = a_position / u_cameraBounds;
-
-                    // [0, 1] to [0, 2]
-                    vec2 zeroToTwo = zeroToOne * 2.0;
-
-                    // [0, 2] to [-1, 1]
-                    vec2 clipPostion = zeroToTwo - 1.0;
-
-                    gl_Position = vec4(clipPostion, 0.0, 1.0);
+                    gl_Position = vec4(a_position, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
                 precision mediump float;
-
-                uniform vec4 u_color;
-
                 out vec4 out_Color;
 
                 void main() {
-                    out_Color = u_color;
+                    out_Color = vec4(0.39, 0.33, 0.58, 1.0);
                 }
             `,
             attributes: { 
@@ -409,20 +331,7 @@ class App {
                     type: "vec2",
                     location: null
                 }
-            },
-            uniforms: { 
-                cameraBounds: {
-                    variable: "u_cameraBounds",
-                    type: "vec2",
-                    location: null
-                },
-                color: {
-                    variable: "u_color",
-                    type: "vec4",
-                    location: null
-                }
-            },
-
+            }
         });
         // Add to RenderSystem
         this.renderSystem.addShader("basicShader",basicShader);
@@ -434,28 +343,22 @@ class App {
     }
 
     createScene() {
+        // Circle Geometry
+        const circleGeometry = MathUtils.createSolidCircleGeometry(32, 0.5);
+
         // Meshes
-        const triangle = new MeshObject({
+        const circle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
-            // CPU DATA
-            vertexData: new Float32Array([
-                /*
-                        v2
-                        /\
-                       /  \
-                      /    \
-                    v0------v1
-                */
-                
-                200, 200,
-                400, 200,
-                300, 400
-            ]),
-
-            indexData: new Uint16Array([
-                0, 1, 2
-            ]),
+            /*
+                  #5---#4
+                /         \
+                #0         #3
+                \         /
+                  #1---#2
+            */
+            vertexData: circleGeometry.vertexData,
+            indexData: circleGeometry.indexData,
 
             vertexBufferLayout: [
                 {
@@ -468,60 +371,11 @@ class App {
                 }
             ],
 
-            uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
-            },
-
-            drawMode: "TRIANGLES",
-            drawType: "UNSIGNED_SHORT"
-        });
-
-        const rectangle = new MeshObject({
-            shader: this.renderSystem.getShader("basicShader"),
-
-            // CPU DATA
-            vertexData: new Float32Array([
-                /*
-                    v3--------v2
-                    | \        |
-                    |   \      |
-                    |     \    |
-                    |       \  |
-                    v0________v1
-                */
-                
-                500, 100,
-                900, 100,
-                900, 300,
-                500, 300
-            ]),
-
-            indexData: new Uint16Array([
-                0, 1, 2,
-                0, 2, 3
-            ]),
-
-            vertexBufferLayout: [
-                {
-                    attribute: "position",
-                    size: 2,
-                    type: "FLOAT",
-                    normalized: false,
-                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
-                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
-                }
-            ],
-
-            uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
-            },
-
-            drawMode: "TRIANGLES",
+            drawMode: "TRIANGLE_FAN",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("triangle",triangle);
-        this.renderSystem.addMeshObject("rectangle",rectangle);
+        this.renderSystem.addMeshObject("circle",circle);
     }
     
     play() {

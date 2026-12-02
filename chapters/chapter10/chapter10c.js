@@ -1,13 +1,17 @@
 /* #############################################################
-Chapter 10c: 2D World with Multiple Rectangles
+   Chapter 10c: 2D Camera — Zoom
 
-Topics:
-- Creating multiple random rectangles
-- Vertex data in pixel space
-- Inverted Y coordinates
-- Pixel space -> clip space using a matrix
-- Reusing the same buffer for multiple rectangles
-###############################################################
+   Topics:
+   - Camera position
+   - Camera zoom
+   - Uniform vec2
+   - Passing camera data from JavaScript
+   - Discrete zoom controls
+
+   No keyboard yet.
+   No smooth movement yet.
+   No view matrix yet.
+   #############################################################
 */
 
 // =============================================================
@@ -121,22 +125,34 @@ class Shader {
 // CAMERA
 // =============================================================
 class Camera {
-    //camera pixel bounds
-    width = 0.0;
-    height = 0.0;
+    // Camera bounds
+    width = 0;
+    height = 0;
+    // Camera Position
+    positionX = -300;
+    positionY = -200;
+    // Camera Zoom
+    zoom = 1.0;
+    // Speed
+    panSpeed = 50;
+    zoomSpeed = 0.1;
 
     // Projection matrix
     projectionMatrix = mat3.create();
 
     // FUNCTIONs
     update(gl) {
-        // Camera bounds
+        // Match the camera's viewing region
         this.width = gl.canvas.width;
         this.height = gl.canvas.height;
         this.updateProjectionMatrix(gl);
     }
 
     updateProjectionMatrix(gl) {
+        // Camera bounds
+        this.width = gl.canvas.width;
+        this.height = gl.canvas.height;
+
         // Create projection matrix
         this.projectionMatrix = mat3.fromValues(
             2 / this.width,  0,                  0,
@@ -242,7 +258,9 @@ class RenderSystem {
         this.meshObjects = {};
         this.camera = new Camera();
         this.commonUniforms = {
-            projectionMatrix: null
+            projectionMatrix: null,
+            cameraPosition: null,
+            cameraZoom: null
         };
     }
 
@@ -323,6 +341,8 @@ class RenderSystem {
 
         // set common uniforms
         this.commonUniforms["projectionMatrix"] = this.camera.projectionMatrix;
+        this.commonUniforms["cameraPosition"] = [this.camera.positionX, this.camera.positionY];
+        this.commonUniforms["cameraZoom"] = this.camera.zoom;
 
         // apply common uniforms to shaders
         for(const shader of Object.values(this.shaders)){
@@ -353,11 +373,39 @@ class GUI {
     }
 
     createGUIFolder() {
-        
+        const cameraFolder = this.gui.addFolder("Camera");
+
+        const cameraControls = {
+            up: () => {
+                this.renderSystem.camera.positionY += this.renderSystem.camera.panSpeed;
+            },
+            left: () => {
+                this.renderSystem.camera.positionX -= this.renderSystem.camera.panSpeed;
+            },
+            down: () => {
+                this.renderSystem.camera.positionY -= this.renderSystem.camera.panSpeed;
+            },
+            right: () => {
+                this.renderSystem.camera.positionX += this.renderSystem.camera.panSpeed;
+            },
+            zoomIn: () => {
+                this.renderSystem.camera.zoom += this.renderSystem.camera.zoomSpeed;
+            },
+            zoomOut: () => {
+                this.renderSystem.camera.zoom = Math.max(0.1, this.renderSystem.camera.zoom - this.renderSystem.camera.zoomSpeed);
+            }
+        };
+
+        cameraFolder.add(cameraControls, "up").name("↑ Up");
+        cameraFolder.add(cameraControls, "left").name("← Left");
+        cameraFolder.add(cameraControls, "down").name("↓ Down");
+        cameraFolder.add(cameraControls, "right").name("→ Right");
+        cameraFolder.add(cameraControls, "zoomIn").name("Zoom In");
+        cameraFolder.add(cameraControls, "zoomOut").name("Zoom Out");
     }
 
     onUpdateGUI() {
-        
+
     }
 }
 
@@ -390,11 +438,23 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                uniform vec2 u_cameraPosition;
+                uniform float u_cameraZoom;
                 uniform mat3 u_projectionMatrix;
 
                 void main() {
-                    vec3 clipPosition = u_projectionMatrix * vec3(a_position, 1.0);
-                    gl_Position = vec4(clipPosition.xy,0.0,1.0);
+                    // ---------------------------------------------------------
+                    // WORLD -> VIEW
+                    // ---------------------------------------------------------
+                    vec2 viewPosition = a_position - u_cameraPosition;
+                    viewPosition *= u_cameraZoom;
+
+                    // ---------------------------------------------------------
+                    // VIEW -> CLIP
+                    // ---------------------------------------------------------
+                    vec3 clipPosition = u_projectionMatrix * vec3(viewPosition, 1.0);
+
+                    gl_Position = vec4(clipPosition.xy, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -421,6 +481,16 @@ class App {
                     type: "mat3",
                     location: null
                 },
+                cameraPosition: {
+                    variable: "u_cameraPosition",
+                    type: "vec2",
+                    location: null
+                },
+                cameraZoom: {
+                    variable: "u_cameraZoom",
+                    type: "float",
+                    location: null
+                },
                 color: {
                     variable: "u_color",
                     type: "vec4",
@@ -433,74 +503,254 @@ class App {
         this.renderSystem.addShader("basicShader",basicShader);
     }
 
+    createGrid() {
+        const gridRange = 10000;
+        const gridSpacing = 100;
+        const gridPositionsData = [];
+
+        // Vertical lines
+        for(let x = -gridRange; x <= gridRange; x += gridSpacing) {
+            gridPositionsData.push(
+                x, -gridRange,
+                x, gridRange
+            );
+        }
+
+        // Horizontal lines
+        for(let y = -gridRange; y <= gridRange; y += gridSpacing) {
+            gridPositionsData.push(
+                -gridRange, y,
+                gridRange, y
+            );
+        }
+
+        const gridVertexData = new Float32Array(gridPositionsData);
+        const gridDrawCount = gridPositionsData.length / 2.0;
+
+        const grid = new MeshObject({
+            renderOrder: 1,
+
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            vertexData: gridVertexData,
+                /*
+                    v1------------v2
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    v0------------v1
+                */
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [0.5, 0.8, 0.8, 1.0] // Sckorpio Grid Cyan
+            },
+
+            drawMode: "LINES",
+            drawType: "UNSIGNED_SHORT",
+            drawCount: gridDrawCount
+        });
+
+        // Add to RenderSystem
+        this.renderSystem.addMeshObject("grid",grid);
+    }
+
+    createAxis() {
+        const axisRange = 10000;
+
+        const xAxis = new MeshObject({
+            renderOrder: 2,
+
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                    -x------0------+x
+                */
+                
+                -axisRange, 0,
+                axisRange,  0
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [1.0, 0.0, 0.0, 1.0] // RED
+            },
+
+            drawMode: "LINES",
+            drawType: "UNSIGNED_SHORT",
+            drawCount: 2
+        });
+
+        const yAxis = new MeshObject({
+            renderOrder: 2,
+
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                    +y
+                    |
+                    |
+                    0
+                    |
+                    |
+                    -y
+                */
+                
+                0, -axisRange,
+                0, axisRange,
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [0.0, 1.0, 0.0, 1.0] // GREEN
+            },
+
+            drawMode: "LINES",
+            drawType: "UNSIGNED_SHORT",
+            drawCount: 2
+        });
+
+        // Add to RenderSystem
+        this.renderSystem.addMeshObject("xAxis",xAxis);
+        this.renderSystem.addMeshObject("yAxis",yAxis);
+    }
+
     createBaseScene() {
         // Set clear Color (Sckorpio Cyan)
         this.renderSystem.setClearColor(0.32, 0.63, 0.67, 1.0);
+
+        // Create BaseScene Meshes
+        this.createGrid();
+        this.createAxis();
     }
 
     createScene() {
         // Meshes
+        const triangle = new MeshObject({
+            shader: this.renderSystem.getShader("basicShader"),
 
-        const rectSizeLimit = 200;
-        const rectPosLimit = 1000;
-        // Draw 50 random rectangles
-        for(let i = 0; i < 50; i++) {
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                        v2
+                        /\
+                       /  \
+                      /    \
+                    v0------v1
+                */
+                
+                200, 200,
+                400, 200,
+                300, 400
+            ]),
 
-            const x = Math.floor(Math.random() * rectPosLimit);
-            const y = Math.floor(Math.random() * rectPosLimit);
-            const w = Math.floor(Math.random() * rectSizeLimit);
-            const h = Math.floor(Math.random() * rectSizeLimit);
+            indexData: new Uint16Array([
+                0, 1, 2
+            ]),
 
-            const r = Math.random();
-            const g = Math.random();
-            const b = Math.random();
-            
-            const rectangle = new MeshObject({
-                shader: this.renderSystem.getShader("basicShader"),
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
 
-                // CPU DATA
-                vertexData: new Float32Array([
-                    /*
-                        v3--------v2
-                        | \        |
-                        |   \      |
-                        |     \    |
-                        |       \  |
-                        v0________v1
-                    */
-                    
-                    x,      y,
-                    x + w,  y,
-                    x + w,  y + h,
-                    x,      y + h
-                ]),
+            uniforms: {
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+            },
 
-                indexData: new Uint16Array([
-                    0, 1, 2,
-                    0, 2, 3
-                ]),
+            drawMode: "TRIANGLES",
+            drawType: "UNSIGNED_SHORT"
+        });
 
-                vertexBufferLayout: [
-                    {
-                        attribute: "position",
-                        size: 2,
-                        type: "FLOAT",
-                        normalized: false,
-                        stride: 2 * Float32Array.BYTES_PER_ELEMENT,
-                        offset: 0 * Float32Array.BYTES_PER_ELEMENT
-                    }
-                ],
+        const rectangle = new MeshObject({
+            shader: this.renderSystem.getShader("basicShader"),
 
-                uniforms: {
-                    color: [r, g, b, 1.0]
-                },
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                    v3--------v2
+                    | \        |
+                    |   \      |
+                    |     \    |
+                    |       \  |
+                    v0________v1
+                */
+                
+                500, 100,
+                900, 100,
+                900, 300,
+                500, 300
+            ]),
 
-                drawMode: "TRIANGLES",
-                drawType: "UNSIGNED_SHORT"
-            });
+            indexData: new Uint16Array([
+                0, 1, 2,
+                0, 2, 3
+            ]),
 
-            this.renderSystem.addMeshObject("rectangle"+i,rectangle);
-        }
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+            },
+
+            drawMode: "TRIANGLES",
+            drawType: "UNSIGNED_SHORT"
+        });
+
+        // Add to RenderSystem
+        this.renderSystem.addMeshObject("triangle",triangle);
+        this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     
     play() {
@@ -520,3 +770,4 @@ function main() {
 window.addEventListener("DOMContentLoaded", main);
 
 export { main };
+

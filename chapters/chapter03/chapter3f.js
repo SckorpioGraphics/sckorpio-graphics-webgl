@@ -1,8 +1,8 @@
 /* #############################################################
-Chapter 4h: Learning Topology — TRIANGLE_STRIP
+Chapter 3f: Circle Outline — LINE_LOOP
 
 Topics:
-- Making Strip of Triangles
+- Making a Circle
 ###############################################################
 */
 
@@ -131,6 +131,40 @@ class MeshObject {
         else {
             gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
         }   
+    }
+}
+
+// =============================================================
+// MATH UTILS
+// =============================================================
+class MathUtils {
+    static PI = Math.PI;
+    static TWO_PI = Math.PI * 2;
+
+    static degToRad(degrees) {
+        return degrees * MathUtils.PI / 180;
+    }
+
+    static radToDeg(radians) {
+        return radians * 180 / MathUtils.PI;
+    }
+
+    static createCircleGeometry(points = 100, radius = 0.5) {
+        let vertexData = new Float32Array(points * 2);
+        let indexData = new Uint16Array(points);
+
+        for (let i = 0; i < points; i++) {
+            const angle = (i / points) * (2 * Math.PI);
+
+            const pX = radius * Math.cos(angle);
+            const pY = radius * Math.sin(angle);
+
+            vertexData[i * 2] = pX;
+            vertexData[i * 2 + 1] = pY;
+            indexData[i] = i;
+        }
+
+        return { vertexData, indexData }
     }
 }
 
@@ -279,32 +313,22 @@ class App {
     }
 
     createScene() {
+        // Circle Geometry
+        const circleGeometry = MathUtils.createCircleGeometry(100, 0.5);
+
         // Meshes
-        const triangle = new MeshObject({
+        const circle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
             /*
-                v0 ---- v2------v4
-                  \    /  \     / \
-                   \  /    \   /   \
-                    v1-------v3-----v5
+                  #5---#4
+                /         \
+                #0         #3
+                \         /
+                  #1---#2
             */
-
-            // CPU DATA
-            vertexData: new Float32Array([
-                -0.6,  0.2,   // v0
-                -0.4, -0.2,   // v1
-                -0.2,  0.2,   // v2
-
-                0.0, -0.2,   // v3
-                0.2,  0.2,   // v4
-                0.4, -0.2    // v5
-            ]),
-
-            indexData: new Uint16Array([
-                0, 1, 2,
-                3, 4, 5
-            ]),
+            vertexData: circleGeometry.vertexData,
+            indexData: circleGeometry.indexData,
 
             vertexBufferLayout: [
                 {
@@ -317,11 +341,11 @@ class App {
                 }
             ],
 
-            drawMode: "TRIANGLE_STRIP",
+            drawMode: "LINE_LOOP",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("triangle",triangle);
+        this.renderSystem.addMeshObject("circle",circle);
     }
     
     play() {

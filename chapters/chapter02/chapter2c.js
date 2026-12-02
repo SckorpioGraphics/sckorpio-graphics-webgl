@@ -1,7 +1,10 @@
 /* #############################################################
-Chapter 2c: 
-- Adding render loop in template
-- Template for the abstracted series
+Chapter 2c: Introducing the Index Buffer
+
+Topics:
+- Rectangle using Triangles
+- Using Index Buffer
+- drawElements()
 ###############################################################
 */
 
@@ -12,6 +15,7 @@ class Shader {
     constructor(options = {}) {
         this.vertexShaderSource = options.vertexShaderSource;
         this.fragmentShaderSource = options.fragmentShaderSource;
+
         this.program = null;
         this.attributes = options.attributes || {};
     }
@@ -42,29 +46,27 @@ class Shader {
     }
 
     init(gl) {
-        // vertex shader
         const vertexShader = this.createShader(gl, gl.VERTEX_SHADER, this.vertexShaderSource);
         if(!vertexShader) {
             return;
         }
-        // fragment shader
+
         const fragmentShader = this.createShader(gl, gl.FRAGMENT_SHADER, this.fragmentShaderSource);
         if(!fragmentShader) {
             gl.deleteShader(vertexShader);
             return;
         }
-        // shader program
+
         this.program = this.createProgram(gl, vertexShader, fragmentShader);
-        // delete shaders after program is generated
         gl.deleteShader(vertexShader);
         gl.deleteShader(fragmentShader);
-        // if program wasnt created
         if(!this.program) return;
-        
-        // save attribute locations
+
+
         for (const attribute of Object.values(this.attributes)) {
             attribute.location = gl.getAttribLocation(this.program, attribute.variable);
         }
+
     }
 }
 
@@ -75,13 +77,15 @@ class MeshObject {
     constructor(options = {}) {
         // CPU Data
         this.vertexData = options.vertexData;
+        this.indexData = options.indexData || null;
         this.vertexBufferLayout = options.vertexBufferLayout || [];
 
         // GPU Data
         this.shader = options.shader;
         this.drawMode = options.drawMode || "TRIANGLES";
-        this.drawCount = options.drawCount;
+        this.drawCount = options.drawCount || 0;
         this.drawOffset = options.drawOffset || 0;
+        this.drawType = options.drawType || "UNSIGNED_SHORT";
 
         // GPU Resources
         this.vao = null;
@@ -107,15 +111,29 @@ class MeshObject {
             gl.vertexAttribPointer(location, layout.size, gl[layout.type], layout.normalized, layout.stride, layout.offset);
         }
 
+        // Index Buffer
+        if(this.indexData) {
+            this.ibo = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl.STATIC_DRAW);
+            // also set draw count to index counts
+            this.drawCount = this.indexData.length;
+        }
+
         // Draw Configuration
         this.drawMode = gl[this.drawMode];
+        this.drawType = gl[this.drawType];
     }
 
     draw(gl) {
-        // set shader
         gl.useProgram(this.shader.program);
         gl.bindVertexArray(this.vao);
-        gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
+        if(this.indexData) {
+            gl.drawElements(this.drawMode, this.drawCount, this.drawType, this.drawOffset);
+        }  
+        else {
+            gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
+        }   
     }
 }
 
@@ -225,6 +243,7 @@ class App {
         this.createBaseScene();
         this.createScene();
         this.renderSystem.init();
+
     }
 
     createShaders() {
@@ -264,21 +283,30 @@ class App {
 
     createScene() {
         // Meshes
-        const triangle = new MeshObject({
+        const rectangle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
             vertexData: new Float32Array([
-                //         v2
-                //         /\
-                //        /  \
-                //       /    \
-                //      /      \
-                //     /        \
-                //    v0--------v1
-                
-                -0.5, 0.0,
-                 0.0, 0.5,
-                 0.5, 0.0
+
+                /*
+                    v1--------v3
+                    | \        |
+                    |   \      |
+                    |     \    |
+                    |       \  |
+                    v0________v2
+                */
+
+                -0.5, 0.0,  // v0
+                -0.5, 0.5,  // v1
+                0.5, 0.0,   // v2
+                0.5, 0.5,   // v3
+            ]),
+
+            // Index Data
+            indexData: new Uint16Array([
+                0, 2, 1,    // Triangle 1
+                2, 3, 1     // Triangle 2
             ]),
 
             vertexBufferLayout: [
@@ -293,10 +321,10 @@ class App {
             ],
 
             drawMode: "TRIANGLES",
-            drawCount: 3
+            drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("triangle",triangle);
+        this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     
     play() {

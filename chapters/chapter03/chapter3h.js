@@ -1,8 +1,8 @@
 /* #############################################################
-Chapter 4e: Hexagon Outline - LINE_LOOP
+Chapter 3h: Learning Topology — TRIANGLE_STRIP
 
 Topics:
-- Making a Polygon — Hexagon
+- Making Strip of Triangles
 ###############################################################
 */
 
@@ -280,27 +280,30 @@ class App {
 
     createScene() {
         // Meshes
-        const hexagon = new MeshObject({
+        const triangle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
             /*
-                  #5---#4
-                /         \
-                #0         #3
-                \         /
-                  #1---#2
+                v0 ---- v2------v4
+                  \    /  \     / \
+                   \  /    \   /   \
+                    v1-------v3-----v5
             */
+
+            // CPU DATA
             vertexData: new Float32Array([
-                -0.6,  0.0,  // v0
-                -0.3, -0.6,  // v1
-                0.3, -0.6,   // v2
-                0.6,  0.0,   // v3
-                0.3,  0.6,   // v4
-                -0.3,  0.6   // v5
+                -0.6,  0.2,   // v0
+                -0.4, -0.2,   // v1
+                -0.2,  0.2,   // v2
+
+                0.0, -0.2,   // v3
+                0.2,  0.2,   // v4
+                0.4, -0.2    // v5
             ]),
 
             indexData: new Uint16Array([
-                0, 1, 2, 3, 4, 5
+                0, 1, 2,
+                3, 4, 5
             ]),
 
             vertexBufferLayout: [
@@ -314,11 +317,11 @@ class App {
                 }
             ],
 
-            drawMode: "LINE_LOOP",
+            drawMode: "TRIANGLE_STRIP",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("hexagon",hexagon);
+        this.renderSystem.addMeshObject("triangle",triangle);
     }
     
     play() {

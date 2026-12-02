@@ -1,12 +1,14 @@
 /* #############################################################
-Chapter 9d: 2D Camera
+Chapter 9d: 2D World with Grid
 
 Topics:
-- Introducing a 2D camera object
-- Inversing the Y-Pixel space
-- Defining camera bounds
-- Defining clip-space bounds
-- Passing camera values to the shader
+- Creating a grid in pixel space
+- Creating a rectangle in pixel space
+- Vertex data in pixel space
+- projectionMatrix as a uniform mat3
+- Pixel space -> clip space
+- Inverted Y
+- Multiple objects in pixel space
 ###############################################################
 */
 
@@ -123,22 +125,27 @@ class Shader {
 // =============================================================
 class Camera {
     //camera pixel bounds
-    left = 0;
-    right = 800;
-    bottom = 600;
-    top = 0;
+    width = 0.0;
+    height = 0.0;
 
-    //clip bounds
-    clipLeft = -1;
-    clipRight = 1;
-    clipBottom = -1;
-    clipTop = 1;
+    // Projection matrix
+    projectionMatrix = mat3.create();
 
     // FUNCTIONs
     update(gl) {
-        // Match the camera's viewing region
-        this.right = gl.canvas.width;
-        this.bottom = gl.canvas.height;
+        // Camera bounds
+        this.width = gl.canvas.width;
+        this.height = gl.canvas.height;
+        this.updateProjectionMatrix(gl);
+    }
+
+    updateProjectionMatrix(gl) {
+        // Create projection matrix
+        this.projectionMatrix = mat3.fromValues(
+            2 / this.width,  0,                  0,
+            0,               2 / this.height,    0,
+            -1,              -1,                 1,
+        );
     }
 }
 
@@ -238,8 +245,7 @@ class RenderSystem {
         this.meshObjects = {};
         this.camera = new Camera();
         this.commonUniforms = {
-            cameraBounds: null,
-            clipBounds: null
+            projectionMatrix: null
         };
     }
 
@@ -305,7 +311,7 @@ class RenderSystem {
         const gl = this.gl;
         // resize canvas
         this.resizeCanvasToDisplaySize();
-        // update camera 
+        // update camera
         this.camera.update(gl);
     }
 
@@ -319,10 +325,7 @@ class RenderSystem {
         gl.clear(gl.COLOR_BUFFER_BIT);
 
         // set common uniforms
-        this.commonUniforms["cameraBounds"] = [this.camera.left,this.camera.right,this.camera.bottom,this.camera.top];
-        this.commonUniforms["clipBounds"] = [this.camera.clipLeft,this.camera.clipRight,this.camera.clipBottom,this.camera.clipTop];
-
-        console.log(this.commonUniforms);
+        this.commonUniforms["projectionMatrix"] = this.camera.projectionMatrix;
 
         // apply common uniforms to shaders
         for(const shader of Object.values(this.shaders)){
@@ -390,33 +393,11 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
-
-                uniform vec4 u_cameraBounds;
-                uniform vec4 u_clipBounds;
+                uniform mat3 u_projectionMatrix;
 
                 void main() {
-
-                    vec2 pixelSize = vec2(
-                        u_cameraBounds.y - u_cameraBounds.x,
-                        u_cameraBounds.w - u_cameraBounds.z
-                    );
-
-                    vec2 zeroToOne = vec2(
-                        (a_position.x - u_cameraBounds.x) / pixelSize.x,
-                        (a_position.y - u_cameraBounds.z) / pixelSize.y
-                    );
-
-                    vec2 clipSize = vec2(
-                        u_clipBounds.y - u_clipBounds.x,
-                        u_clipBounds.w - u_clipBounds.z
-                    );
-
-                    vec2 clipPosition = vec2(
-                        u_clipBounds.x + zeroToOne.x * clipSize.x,
-                        u_clipBounds.z + zeroToOne.y * clipSize.y
-                    );
-
-                    gl_Position = vec4(clipPosition, 0.0, 1.0);
+                    vec3 clipPosition = u_projectionMatrix * vec3(a_position, 1.0);
+                    gl_Position = vec4(clipPosition.xy,0.0,1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -438,14 +419,9 @@ class App {
                 }
             },
             uniforms: { 
-                cameraBounds: {
-                    variable: "u_cameraBounds",
-                    type: "vec4",
-                    location: null
-                },
-                clipBounds: {
-                    variable: "u_clipBounds",
-                    type: "vec4",
+                projectionMatrix: {
+                    variable: "u_projectionMatrix",
+                    type: "mat3",
                     location: null
                 },
                 color: {
@@ -460,9 +436,77 @@ class App {
         this.renderSystem.addShader("basicShader",basicShader);
     }
 
+    createGrid() {
+        const gridRange = 10000;
+        const gridSpacing = 100;
+        const gridPositionsData = [];
+
+        // Vertical lines
+        for(let x = -gridRange; x <= gridRange; x += gridSpacing) {
+            gridPositionsData.push(
+                x, -gridRange,
+                x, gridRange
+            );
+        }
+
+        // Horizontal lines
+        for(let y = -gridRange; y <= gridRange; y += gridSpacing) {
+            gridPositionsData.push(
+                -gridRange, y,
+                gridRange, y
+            );
+        }
+
+        const gridVertexData = new Float32Array(gridPositionsData);
+        const gridDrawCount = gridPositionsData.length / 2.0;
+
+        const grid = new MeshObject({
+            renderOrder: 1,
+
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            vertexData: gridVertexData,
+                /*
+                    v1------------v2
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    v0------------v1
+                */
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [0.5, 0.8, 0.8, 1.0] // Sckorpio Grid Cyan
+            },
+
+            drawMode: "LINES",
+            drawType: "UNSIGNED_SHORT",
+            drawCount: gridDrawCount
+        });
+
+        // Add to RenderSystem
+        this.renderSystem.addMeshObject("grid",grid);
+    }
+
     createBaseScene() {
         // Set clear Color (Sckorpio Cyan)
         this.renderSystem.setClearColor(0.32, 0.63, 0.67, 1.0);
+
+        // Create BaseScene Meshes
+        this.createGrid();
     }
 
     createScene() {
@@ -551,6 +595,7 @@ class App {
             drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"
         });
+
         // Add to RenderSystem
         this.renderSystem.addMeshObject("triangle",triangle);
         this.renderSystem.addMeshObject("rectangle",rectangle);

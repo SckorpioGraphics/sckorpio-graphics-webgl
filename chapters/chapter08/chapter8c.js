@@ -1,12 +1,11 @@
 /* #############################################################
-Chapter 8c: Multiple Objects with Different topology
+Chapter 8c: 2D Camera
 
 Topics:
-- Rendering multiple objects
-- A Triangle and a Line Loop Hexagon
-- Different topologies
-- Different shapes
-- Different colors
+- Introducing a 2D camera object
+- Defining camera bounds
+- Defining clip-space bounds
+- Passing camera values to the shader as common uniforms
 ###############################################################
 */
 
@@ -119,6 +118,30 @@ class Shader {
 }
 
 // =============================================================
+// CAMERA
+// =============================================================
+class Camera {
+    //camera pixel bounds
+    left = 0;
+    right = 800;
+    bottom = 0;
+    top = 600;
+
+    //clip bounds
+    clipLeft = -1;
+    clipRight = 1;
+    clipBottom = -1;
+    clipTop = 1;
+
+    // FUNCTIONs
+    update(gl) {
+        // Match the camera's viewing region
+        this.right = gl.canvas.width;
+        this.top = gl.canvas.height;
+    }
+}
+
+// =============================================================
 // MESH
 // =============================================================
 class MeshObject {
@@ -212,6 +235,11 @@ class RenderSystem {
         this.clearColor = [];
         this.shaders = {};
         this.meshObjects = {};
+        this.camera = new Camera();
+        this.commonUniforms = {
+            cameraBounds: null,
+            clipBounds: null
+        };
     }
 
     initWebgl() {
@@ -276,15 +304,34 @@ class RenderSystem {
         const gl = this.gl;
         // resize canvas
         this.resizeCanvasToDisplaySize();
+        // update camera 
+        this.camera.update(gl);
     }
 
     render() {
         const gl = this.gl;
         // viewport
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+
         // Background
         gl.clearColor(this.clearColor[0],this.clearColor[1],this.clearColor[2],this.clearColor[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
+
+        // set common uniforms
+        this.commonUniforms["cameraBounds"] = [this.camera.left,this.camera.right,this.camera.bottom,this.camera.top];
+        this.commonUniforms["clipBounds"] = [this.camera.clipLeft,this.camera.clipRight,this.camera.clipBottom,this.camera.clipTop];
+
+        console.log(this.commonUniforms);
+
+        // apply common uniforms to shaders
+        for(const shader of Object.values(this.shaders)){
+            gl.useProgram(shader.program);
+
+            for (const [key, value] of Object.entries(this.commonUniforms)) {
+                shader.setUniform(gl, key, value);
+            }
+        }
+        
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
             meshObject.draw(gl);
@@ -305,7 +352,7 @@ class GUI {
     }
 
     createGUIFolder() {
-    
+        
     }
 
     onUpdateGUI() {
@@ -343,8 +390,32 @@ class App {
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
 
+                uniform vec4 u_cameraBounds;
+                uniform vec4 u_clipBounds;
+
                 void main() {
-                    gl_Position = vec4(a_position, 0.0, 1.0);
+
+                    vec2 pixelSize = vec2(
+                        u_cameraBounds.y - u_cameraBounds.x,
+                        u_cameraBounds.w - u_cameraBounds.z
+                    );
+
+                    vec2 zeroToOne = vec2(
+                        (a_position.x - u_cameraBounds.x) / pixelSize.x,
+                        (a_position.y - u_cameraBounds.z) / pixelSize.y
+                    );
+
+                    vec2 clipSize = vec2(
+                        u_clipBounds.y - u_clipBounds.x,
+                        u_clipBounds.w - u_clipBounds.z
+                    );
+
+                    vec2 clipPosition = vec2(
+                        u_clipBounds.x + zeroToOne.x * clipSize.x,
+                        u_clipBounds.z + zeroToOne.y * clipSize.y
+                    );
+
+                    gl_Position = vec4(clipPosition, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -366,6 +437,16 @@ class App {
                 }
             },
             uniforms: { 
+                cameraBounds: {
+                    variable: "u_cameraBounds",
+                    type: "vec4",
+                    location: null
+                },
+                clipBounds: {
+                    variable: "u_clipBounds",
+                    type: "vec4",
+                    location: null
+                },
                 color: {
                     variable: "u_color",
                     type: "vec4",
@@ -398,9 +479,9 @@ class App {
                     v0------v1
                 */
                 
-                -0.5, 0.0,
-                -0.3, 0.4,
-                -0.1, 0.0
+                200, 200,
+                400, 200,
+                300, 400
             ]),
 
             indexData: new Uint16Array([
@@ -426,30 +507,29 @@ class App {
             drawType: "UNSIGNED_SHORT"
         });
 
-        const hexagon = new MeshObject({
+        const rectangle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
             // CPU DATA
-            /*
-                  #5---#4
-                 /        \
-                #0         #3
-                 \        /
-                   #1---#2
-            */
-
-            // CPU DATA
             vertexData: new Float32Array([
-                0.6,  0.0,
-                0.45, 0.26,
-                0.15, 0.26,
-                0.0,  0.0,
-                0.15,-0.26,
-                0.45,-0.26
+                /*
+                    v3--------v2
+                    | \        |
+                    |   \      |
+                    |     \    |
+                    |       \  |
+                    v0________v1
+                */
+                
+                500, 100,
+                900, 100,
+                900, 300,
+                500, 300
             ]),
 
             indexData: new Uint16Array([
-                0, 1, 2, 3, 4, 5
+                0, 1, 2,
+                0, 2, 3
             ]),
 
             vertexBufferLayout: [
@@ -464,15 +544,15 @@ class App {
             ],
 
             uniforms: {
-                color: [0.0, 1.0, 1.0, 1.0]
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
             },
 
-            drawMode: "LINE_LOOP",
+            drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
         this.renderSystem.addMeshObject("triangle",triangle);
-        this.renderSystem.addMeshObject("hexagon",hexagon);
+        this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     
     play() {

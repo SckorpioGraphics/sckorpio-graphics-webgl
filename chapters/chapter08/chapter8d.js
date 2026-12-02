@@ -1,16 +1,15 @@
 /* #############################################################
-Chapter 8d: Multiple Objects with Different shaders
+Chapter 8d: 2D Camera
 
 Topics:
-- Rendering multiple objects
-- A Triangle and a Rectangle
-- Separate VAO/VBO for each object
-- Different shaders
-- Different colors
-- Multiple draw calls
-- Using vertex colors and uniform colors
+- Introducing a 2D camera object
+- Inversing the Y-Pixel space
+- Defining camera bounds
+- Defining clip-space bounds
+- Passing camera values to the shader
 ###############################################################
 */
+
 
 // =============================================================
 // SHADER
@@ -120,6 +119,30 @@ class Shader {
 }
 
 // =============================================================
+// CAMERA
+// =============================================================
+class Camera {
+    //camera pixel bounds
+    left = 0;
+    right = 800;
+    bottom = 600;
+    top = 0;
+
+    //clip bounds
+    clipLeft = -1;
+    clipRight = 1;
+    clipBottom = -1;
+    clipTop = 1;
+
+    // FUNCTIONs
+    update(gl) {
+        // Match the camera's viewing region
+        this.right = gl.canvas.width;
+        this.bottom = gl.canvas.height;
+    }
+}
+
+// =============================================================
 // MESH
 // =============================================================
 class MeshObject {
@@ -213,6 +236,11 @@ class RenderSystem {
         this.clearColor = [];
         this.shaders = {};
         this.meshObjects = {};
+        this.camera = new Camera();
+        this.commonUniforms = {
+            cameraBounds: null,
+            clipBounds: null
+        };
     }
 
     initWebgl() {
@@ -277,15 +305,34 @@ class RenderSystem {
         const gl = this.gl;
         // resize canvas
         this.resizeCanvasToDisplaySize();
+        // update camera 
+        this.camera.update(gl);
     }
 
     render() {
         const gl = this.gl;
         // viewport
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+
         // Background
         gl.clearColor(this.clearColor[0],this.clearColor[1],this.clearColor[2],this.clearColor[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
+
+        // set common uniforms
+        this.commonUniforms["cameraBounds"] = [this.camera.left,this.camera.right,this.camera.bottom,this.camera.top];
+        this.commonUniforms["clipBounds"] = [this.camera.clipLeft,this.camera.clipRight,this.camera.clipBottom,this.camera.clipTop];
+
+        console.log(this.commonUniforms);
+
+        // apply common uniforms to shaders
+        for(const shader of Object.values(this.shaders)){
+            gl.useProgram(shader.program);
+
+            for (const [key, value] of Object.entries(this.commonUniforms)) {
+                shader.setUniform(gl, key, value);
+            }
+        }
+        
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
             meshObject.draw(gl);
@@ -306,7 +353,7 @@ class GUI {
     }
 
     createGUIFolder() {
-    
+        
     }
 
     onUpdateGUI() {
@@ -344,8 +391,32 @@ class App {
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
 
+                uniform vec4 u_cameraBounds;
+                uniform vec4 u_clipBounds;
+
                 void main() {
-                    gl_Position = vec4(a_position, 0.0, 1.0);
+
+                    vec2 pixelSize = vec2(
+                        u_cameraBounds.y - u_cameraBounds.x,
+                        u_cameraBounds.w - u_cameraBounds.z
+                    );
+
+                    vec2 zeroToOne = vec2(
+                        (a_position.x - u_cameraBounds.x) / pixelSize.x,
+                        (a_position.y - u_cameraBounds.z) / pixelSize.y
+                    );
+
+                    vec2 clipSize = vec2(
+                        u_clipBounds.y - u_clipBounds.x,
+                        u_clipBounds.w - u_clipBounds.z
+                    );
+
+                    vec2 clipPosition = vec2(
+                        u_clipBounds.x + zeroToOne.x * clipSize.x,
+                        u_clipBounds.z + zeroToOne.y * clipSize.y
+                    );
+
+                    gl_Position = vec4(clipPosition, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -367,6 +438,16 @@ class App {
                 }
             },
             uniforms: { 
+                cameraBounds: {
+                    variable: "u_cameraBounds",
+                    type: "vec4",
+                    location: null
+                },
+                clipBounds: {
+                    variable: "u_clipBounds",
+                    type: "vec4",
+                    location: null
+                },
                 color: {
                     variable: "u_color",
                     type: "vec4",
@@ -375,45 +456,8 @@ class App {
             },
 
         });
-
-        const colorVertexShader = new Shader({
-            vertexShaderSource: `#version 300 es
-                in vec2 a_position;
-                in vec3 a_color;
-
-                out vec4 v_color;
-
-                void main() {
-                    gl_Position = vec4(a_position, 0.0, 1.0);
-                    v_color = vec4(a_color, 1.0);
-                }
-            `,
-            fragmentShaderSource: `#version 300 es
-                precision mediump float;
-                in vec4 v_color;
-                out vec4 out_Color;
-
-                void main() {
-                    out_Color = v_color;
-                }
-            `,
-            attributes: { 
-                position: {
-                    variable: "a_position",
-                    type: "vec2",
-                    location: null
-                },
-                color: {
-                    variable: "a_color",
-                    type: "vec3",
-                    location: null
-                }
-            }
-        });
-
         // Add to RenderSystem
         this.renderSystem.addShader("basicShader",basicShader);
-        this.renderSystem.addShader("colorVertexShader",colorVertexShader);
     }
 
     createBaseScene() {
@@ -436,9 +480,9 @@ class App {
                     v0------v1
                 */
                 
-                -0.5, 0.0,
-                -0.3, 0.4,
-                -0.1, 0.0
+                200, 200,
+                400, 200,
+                300, 400
             ]),
 
             indexData: new Uint16Array([
@@ -465,29 +509,23 @@ class App {
         });
 
         const rectangle = new MeshObject({
-            shader: this.renderSystem.getShader("colorVertexShader"),
+            shader: this.renderSystem.getShader("basicShader"),
 
             // CPU DATA
             vertexData: new Float32Array([
                 /*
                     v3--------v2
-                    |       /  |
-                    |    /     |
-                    |  /       |
-                    v0--------v1
+                    | \        |
+                    |   \      |
+                    |     \    |
+                    |       \  |
+                    v0________v1
                 */
                 
-                0.2, -0.2,          //X, Y
-                1.0, 0.0, 0.0,      //R, G, B
-
-                0.6, -0.2,          //X, Y
-                0.0, 1.0, 0.0,      //R, G, B
-
-                0.6, 0.2,           //X, Y
-                0.0, 0.0, 1.0,      //R, G, B   
-
-                0.2, 0.2,           //X, Y
-                1.0, 1.0, 0.0       //R, G, B   
+                500, 100,
+                900, 100,
+                900, 300,
+                500, 300
             ]),
 
             indexData: new Uint16Array([
@@ -501,23 +539,18 @@ class App {
                     size: 2,
                     type: "FLOAT",
                     normalized: false,
-                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
                     offset: 0 * Float32Array.BYTES_PER_ELEMENT
-                },
-                {
-                    attribute: "color",
-                    size: 3,
-                    type: "FLOAT",
-                    normalized: false,
-                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
-                    offset: 2 * Float32Array.BYTES_PER_ELEMENT
                 }
             ],
+
+            uniforms: {
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+            },
 
             drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"
         });
-
         // Add to RenderSystem
         this.renderSystem.addMeshObject("triangle",triangle);
         this.renderSystem.addMeshObject("rectangle",rectangle);

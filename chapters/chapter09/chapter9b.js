@@ -1,11 +1,12 @@
 /* #############################################################
-Chapter 9b: 2D Space
+Chapter 9b: 2D Projection Matrix
 
 Topics:
-- Creating a basic rectangle
-- Vertex data in pixel space
-- Uniforms for screen-space data
-- Pixel space to clip space conversion
+- Creating a projection matrix in JavaScript
+- Storing the projection matrix in the camera
+- Matrix as a uniform
+- mat3
+- Camera space -> clip space
 ###############################################################
 */
 
@@ -118,6 +119,35 @@ class Shader {
 }
 
 // =============================================================
+// CAMERA
+// =============================================================
+class Camera {
+    //camera pixel bounds
+    width = 0.0;
+    height = 0.0;
+
+    // Projection matrix
+    projectionMatrix = mat3.create();
+
+    // FUNCTIONs
+    update(gl) {
+        // Camera bounds
+        this.width = gl.canvas.width;
+        this.height = gl.canvas.height;
+        this.updateProjectionMatrix(gl);
+    }
+
+    updateProjectionMatrix(gl) {
+        // Create projection matrix
+        this.projectionMatrix = mat3.fromValues(
+            2 / this.width,  0,                  0,
+            0,               2 / this.height,    0,
+            -1,              -1,                 1,
+        );
+    }
+}
+
+// =============================================================
 // MESH
 // =============================================================
 class MeshObject {
@@ -211,6 +241,10 @@ class RenderSystem {
         this.clearColor = [];
         this.shaders = {};
         this.meshObjects = {};
+        this.camera = new Camera();
+        this.commonUniforms = {
+            projectionMatrix: null
+        };
     }
 
     initWebgl() {
@@ -275,18 +309,33 @@ class RenderSystem {
         const gl = this.gl;
         // resize canvas
         this.resizeCanvasToDisplaySize();
+        // update camera
+        this.camera.update(gl);
     }
 
     render() {
         const gl = this.gl;
         // viewport
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+
         // Background
         gl.clearColor(this.clearColor[0],this.clearColor[1],this.clearColor[2],this.clearColor[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
+
+        // set common uniforms
+        this.commonUniforms["projectionMatrix"] = this.camera.projectionMatrix;
+
+        // apply common uniforms to shaders
+        for(const shader of Object.values(this.shaders)){
+            gl.useProgram(shader.program);
+
+            for (const [key, value] of Object.entries(this.commonUniforms)) {
+                shader.setUniform(gl, key, value);
+            }
+        }
+        
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
-            mesh.uniforms.resolution = [gl.canvas.width,gl.canvas.height];
             meshObject.draw(gl);
         }  
     }
@@ -342,19 +391,11 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
-                uniform vec2 u_resolution;
+                uniform mat3 u_projectionMatrix;
 
                 void main() {
-                    // Pixel space to [0, 1]
-                    vec2 zeroToOne = a_position / u_resolution;
-
-                    // [0, 1] to [0, 2]
-                    vec2 zeroToTwo = zeroToOne * 2.0;
-
-                    // [0, 2] to [-1, 1]
-                    vec2 clipPostion = zeroToTwo - 1.0;
-
-                    gl_Position = vec4(clipPostion, 0.0, 1.0);
+                    vec3 clipPosition = u_projectionMatrix * vec3(a_position, 1.0);
+                    gl_Position = vec4(clipPosition.xy,0.0,1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -376,9 +417,9 @@ class App {
                 }
             },
             uniforms: { 
-                resolution: {
-                    variable: "u_resolution",
-                    type: "vec2",
+                projectionMatrix: {
+                    variable: "u_projectionMatrix",
+                    type: "mat3",
                     location: null
                 },
                 color: {
@@ -434,8 +475,7 @@ class App {
             ],
 
             uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
-                resolution: [0,0]
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
             },
 
             drawMode: "TRIANGLES",
@@ -479,8 +519,7 @@ class App {
             ],
 
             uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
-                resolution: [0,0]
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
             },
 
             drawMode: "TRIANGLES",

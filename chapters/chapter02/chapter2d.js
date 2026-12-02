@@ -1,8 +1,11 @@
 /* #############################################################
-Chapter 4g: Learning Topology — TRIANGLES
+Chapter 2d: Making Geometry Using Triangles (F Letter)
 
 Topics:
-- Making Multiple Triangles
+- Letter F using Triangles
+- Using Index Buffer
+- Vertex Reuse
+- drawElements()
 ###############################################################
 */
 
@@ -280,30 +283,58 @@ class App {
 
     createScene() {
         // Meshes
-        const triangle = new MeshObject({
+        const letterF = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
-            /*
-                v0 ---- v2         v4
-                  \    /          / \
-                   \  /          /   \
-                    v1         v3-----v5
-            */
-
-            // CPU DATA
             vertexData: new Float32Array([
-                -0.6,  0.2,   // v0
-                -0.4, -0.2,   // v1
-                -0.2,  0.2,   // v2
 
-                0.0, -0.2,   // v3
-                0.2,  0.2,   // v4
-                0.4, -0.2    // v5
+                /*
+                    v2-------v3--------v4
+                    |\       |\         |
+                    |\       |   \      |
+                    | \      |      \   |
+                    |  \     v6________v5
+                    |   \    |
+                    |    \   v7_____v8
+                    |     \  |  \    |
+                    |      \ |    \  |
+                    |       \v10____v9
+                    |        |
+                    |        |
+                    v0_______v1
+                */
+
+                // Left column
+                -0.4, -0.6,   // 0
+                -0.2, -0.6,   // 1
+                -0.4,  0.6,   // 2
+                -0.2,  0.6,   // 3
+
+                // Top bar
+                0.2,  0.6,   // 4
+                0.2,  0.4,   // 5
+                -0.2,  0.4,   // 6
+
+                // Middle bar
+                -0.2,  0.2,   // 7
+                0.1,  0.2,   // 8
+                0.1,  0.0,   // 9
+                -0.2,  0.0    // 10
             ]),
 
+            // Index Data
             indexData: new Uint16Array([
+                // LEFT COLUMN
                 0, 1, 2,
-                3, 4, 5
+                2, 1, 3,
+
+                // TOP BAR
+                3, 6, 5,
+                3, 5, 4,
+
+                // MIDDLE BAR
+                7, 10, 9,
+                7, 9, 8
             ]),
 
             vertexBufferLayout: [
@@ -321,7 +352,7 @@ class App {
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("triangle",triangle);
+        this.renderSystem.addMeshObject("letterF",letterF);
     }
     
     play() {

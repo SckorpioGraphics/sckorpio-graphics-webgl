@@ -1,12 +1,12 @@
 /* #############################################################
-Chapter 6a: Varying Vertex Color
+Chapter 6a: Uniform
 
 Topics:
-- Using Vertex data itself for Vertex Color
 - Adding a basic UI to manipulate
-- Vertex vertexData
+- Brightness of the triangle (as a single float)
 ###############################################################
 */
+
 
 // =============================================================
 // SHADER
@@ -18,6 +18,7 @@ class Shader {
 
         this.program = null;
         this.attributes = options.attributes || {};
+        this.uniforms = options.uniforms || {};
     }
 
     createShader(gl, type, source) {
@@ -62,10 +63,27 @@ class Shader {
         gl.deleteShader(fragmentShader);
         if(!this.program) return;
 
+        // save attribute locations
         for (const attribute of Object.values(this.attributes)) {
             attribute.location = gl.getAttribLocation(this.program, attribute.variable);
         }
 
+        // save uniform locations
+        for (const uniform of Object.values(this.uniforms)) {
+            uniform.location = gl.getUniformLocation(this.program, uniform.variable);
+        }
+    }
+
+    setUniform(gl, key, value) {
+        const uniform = this.uniforms[key];
+
+        if (!uniform || uniform.location === null) return;
+
+        switch (uniform.type) {
+            case "float":
+                gl.uniform1f(uniform.location, value);
+            break;
+        }
     }
 }
 
@@ -79,6 +97,7 @@ class MeshObject {
         this.indexData = options.indexData || null;
         this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
+        this.uniforms = options.uniforms || {};
 
         // GPU Data
         this.shader = options.shader;
@@ -131,8 +150,17 @@ class MeshObject {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
     }
 
-    draw(gl) {
+    setupShader(gl) {
         gl.useProgram(this.shader.program);
+
+        for (const [key, value] of Object.entries(this.uniforms)) {
+            this.shader.setUniform(gl, key, value);
+        }
+    }
+
+    draw(gl) {
+        this.setupShader(gl);
+
         gl.bindVertexArray(this.vao);
         if(this.indexData) {
             gl.drawElements(this.drawMode, this.drawCount, this.drawType, this.drawOffset);
@@ -240,41 +268,20 @@ class GUI {
     constructor(options = {}) {
         this.renderSystem = options.renderSystem;
         this.gui = new lil.GUI();
-        this.state = {
-            v0x: -0.5, v0y: 0.0,
-            v1x: 0.0, v1y: 0.5,
-            v2x: 0.5, v2y: 0.0
-        };
         this.createGUIFolder();
         this.onUpdateGUI();
     }
 
     createGUIFolder() {
+        const triangle = this.renderSystem.getMeshObject("triangle");
+
         const triangleFolder = this.gui.addFolder("Triangle");
-
-        const vertex0Folder = triangleFolder.addFolder("Vertex 0");
-        vertex0Folder.add(this.state, "v0x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
-        vertex0Folder.add(this.state, "v0y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
-
-        const vertex1Folder = triangleFolder.addFolder("Vertex 1");
-        vertex1Folder.add(this.state, "v1x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
-        vertex1Folder.add(this.state, "v1y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
-
-        const vertex2Folder = triangleFolder.addFolder("Vertex 2");
-        vertex2Folder.add(this.state, "v2x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
-        vertex2Folder.add(this.state, "v2y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+        const uniformFolder = triangleFolder.addFolder("Uniform");
+        uniformFolder.add(triangle.uniforms, "intensity", 0, 1).name("Intensity");
     }
 
     onUpdateGUI() {
-        const triangle = this.renderSystem.getMeshObject("triangle");
-
-        const vertexData = new Float32Array([
-            this.state.v0x, this.state.v0y,
-            this.state.v1x, this.state.v1y,
-            this.state.v2x, this.state.v2y
-        ]);
-
-        triangle.updateVertexData(this.renderSystem.gl, vertexData);
+        
     }
 }
 
@@ -307,20 +314,18 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
-                out vec4 v_color;
 
                 void main() {
                     gl_Position = vec4(a_position, 0.0, 1.0);
-                    v_color = gl_Position * 0.5 + 0.5;
                 }
             `,
             fragmentShaderSource: `#version 300 es
                 precision mediump float;
-                in vec4 v_color;
+                uniform float u_intensity;
                 out vec4 out_Color;
 
                 void main() {
-                    out_Color = v_color;
+                    out_Color = vec4(0.39, 0.33, 0.58, 1.0) * u_intensity;
                 }
             `,
             attributes: { 
@@ -329,12 +334,18 @@ class App {
                     type: "vec2",
                     location: null
                 }
-            }
+            },
+            uniforms: { 
+                intensity: {
+                    variable: "u_intensity",
+                    type: "float",
+                    location: null
+                }
+            },
+
         });
         // Add to RenderSystem
         this.renderSystem.addShader("basicShader",basicShader);
-        // Set clear Color (Sckorpio Cyan)
-        this.renderSystem.setClearColor(0.32, 0.63, 0.67, 1.0);
     }
 
     createBaseScene() {
@@ -376,6 +387,10 @@ class App {
                     offset: 0 * Float32Array.BYTES_PER_ELEMENT
                 }
             ],
+
+            uniforms: {
+                intensity: 1.0
+            },
 
             drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"

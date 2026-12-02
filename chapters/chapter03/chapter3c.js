@@ -1,10 +1,8 @@
 /* #############################################################
-Chapter 3c: Introducing the Index Buffer
+Chapter 3c: Learning Topology — LINE_STRIP
 
 Topics:
-- Rectangle using Triangles
-- Using Index Buffer
-- drawElements()
+- Making Line Zig-Zag Connected
 ###############################################################
 */
 
@@ -61,7 +59,6 @@ class Shader {
         gl.deleteShader(vertexShader);
         gl.deleteShader(fragmentShader);
         if(!this.program) return;
-
 
         for (const attribute of Object.values(this.attributes)) {
             attribute.location = gl.getAttribLocation(this.program, attribute.variable);
@@ -283,30 +280,27 @@ class App {
 
     createScene() {
         // Meshes
-        const rectangle = new MeshObject({
+        const linestrip = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
+            /*
+                v0       v2      v4
+                  \    /   \    /   \
+                    \ /     \  /     \
+                    v1       v3       v5
+            */
+
             vertexData: new Float32Array([
-
-                /*
-                    v1--------v3
-                    | \        |
-                    |   \      |
-                    |     \    |
-                    |       \  |
-                    v0________v2
-                */
-
-                -0.5, 0.0,  // v0
-                -0.5, 0.5,  // v1
-                0.5, 0.0,   // v2
-                0.5, 0.5,   // v3
+                -0.6,  0.2,     // v0
+                -0.4, -0.2,     // v1
+                -0.2,  0.2,     // v2
+                0.0, -0.2,      // v3
+                0.2,  0.2,      // v4
+                0.4, -0.2       // v5
             ]),
 
-            // Index Data
             indexData: new Uint16Array([
-                0, 2, 1,    // Triangle 1
-                2, 3, 1     // Triangle 2
+                0, 1, 2, 3, 4, 5
             ]),
 
             vertexBufferLayout: [
@@ -320,11 +314,11 @@ class App {
                 }
             ],
 
-            drawMode: "TRIANGLES",
+            drawMode: "LINE_STRIP",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("rectangle",rectangle);
+        this.renderSystem.addMeshObject("linestrip",linestrip);
     }
     
     play() {

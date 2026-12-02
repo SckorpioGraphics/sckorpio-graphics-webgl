@@ -1,9 +1,14 @@
 /* #############################################################
-Chapter 7a: Uniform
+Chapter 7a: Multiple Objects
 
 Topics:
-- Adding a basic UI to manipulate
-- Brightness of the triangle (as a single float)
+- Rendering multiple objects
+- A Traingle and a Rectangle
+- Separate VAO/VBO for each object
+- Different shapes
+- Different colors
+- Multiple draw calls
+- Using the same shader for multiple objects
 ###############################################################
 */
 
@@ -82,7 +87,35 @@ class Shader {
         switch (uniform.type) {
             case "float":
                 gl.uniform1f(uniform.location, value);
-            break;
+                break;
+
+            case "int": 
+                gl.uniform1i(uniform.location, value);
+                break;
+
+            case "vec2":
+                gl.uniform2fv(uniform.location, value);
+                break;
+
+            case "vec3":
+                gl.uniform3fv(uniform.location, value);
+                break;
+
+            case "vec4":
+                gl.uniform4fv(uniform.location, value);
+                break;
+
+            case "mat3":
+                gl.uniformMatrix3fv(uniform.location, false, value);
+                break;
+
+            case "mat4":
+                gl.uniformMatrix4fv(uniform.location, false, value);
+                break;
+
+            case "sampler2D":
+                gl.uniform1i(uniform.location, value);
+                break;
         }
     }
 }
@@ -269,19 +302,17 @@ class GUI {
         this.renderSystem = options.renderSystem;
         this.gui = new lil.GUI();
         this.createGUIFolder();
-        this.onUpdateGUI();
     }
 
     createGUIFolder() {
         const triangle = this.renderSystem.getMeshObject("triangle");
+        const rectangle = this.renderSystem.getMeshObject("rectangle");
 
         const triangleFolder = this.gui.addFolder("Triangle");
-        const uniformFolder = triangleFolder.addFolder("Uniform");
-        uniformFolder.add(triangle.uniforms, "intensity", 0, 1).name("Intensity");
-    }
+        triangleFolder.addColor(triangle.uniforms, "color");
 
-    onUpdateGUI() {
-        
+        const rectangleFolder = this.gui.addFolder("Rectangle");
+        rectangleFolder.addColor(rectangle.uniforms, "color");
     }
 }
 
@@ -306,7 +337,6 @@ class App {
         this.gui = new GUI({
             renderSystem: this.renderSystem
         });
-
     }
 
     createShaders() {
@@ -321,11 +351,13 @@ class App {
             `,
             fragmentShaderSource: `#version 300 es
                 precision mediump float;
-                uniform float u_intensity;
+
+                uniform vec4 u_color;
+
                 out vec4 out_Color;
 
                 void main() {
-                    out_Color = vec4(0.39, 0.33, 0.58, 1.0) * u_intensity;
+                    out_Color = u_color;
                 }
             `,
             attributes: { 
@@ -336,9 +368,9 @@ class App {
                 }
             },
             uniforms: { 
-                intensity: {
-                    variable: "u_intensity",
-                    type: "float",
+                color: {
+                    variable: "u_color",
+                    type: "vec4",
                     location: null
                 }
             },
@@ -369,8 +401,8 @@ class App {
                 */
                 
                 -0.5, 0.0,
-                 0.0, 0.5,
-                 0.5, 0.0   
+                -0.3, 0.4,
+                -0.1, 0.0
             ]),
 
             indexData: new Uint16Array([
@@ -389,7 +421,51 @@ class App {
             ],
 
             uniforms: {
-                intensity: 1.0
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+            },
+
+            drawMode: "TRIANGLES",
+            drawType: "UNSIGNED_SHORT"
+        });
+
+        const rectangle = new MeshObject({
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                    v1--------v3
+                    | \        |
+                    |   \      |
+                    |     \    |
+                    |       \  |
+                    v0________v2
+                */
+                
+                0.2, -0.2,
+                0.6, -0.2,
+                0.6, 0.2,
+                0.2, 0.2
+            ]),
+
+            indexData: new Uint16Array([
+                0, 1, 2,
+                0, 2, 3
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [0.0, 1.0, 1.0, 1.0]
             },
 
             drawMode: "TRIANGLES",
@@ -397,6 +473,7 @@ class App {
         });
         // Add to RenderSystem
         this.renderSystem.addMeshObject("triangle",triangle);
+        this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     
     play() {

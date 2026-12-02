@@ -1,8 +1,9 @@
 /* #############################################################
-Chapter 4j: Learning Topology — TRIANGLE_FAN
+Chapter 5e: Rectangle Triangles with Different Colors
 
 Topics:
-- Fill a circle with TRIANGLE_FAN
+- Making a rectangle with 2 different triangles
+- Each vertex has 3 point data, same coords but different colors
 ###############################################################
 */
 
@@ -75,6 +76,7 @@ class MeshObject {
         // CPU Data
         this.vertexData = options.vertexData;
         this.indexData = options.indexData || null;
+        this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
 
         // GPU Data
@@ -94,7 +96,7 @@ class MeshObject {
         // Vertex Buffer
         this.vbo = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl.STATIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl[this.dataUsage]);
 
         // Vertex Array
         this.vao = gl.createVertexArray();
@@ -104,6 +106,7 @@ class MeshObject {
         for(const layout of this.vertexBufferLayout) {
             const attribute = this.shader.attributes[layout.attribute];
             const location = attribute.location;
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
             gl.enableVertexAttribArray(location);
             gl.vertexAttribPointer(location, layout.size, gl[layout.type], layout.normalized, layout.stride, layout.offset);
         }
@@ -122,6 +125,12 @@ class MeshObject {
         this.drawType = gl[this.drawType];
     }
 
+    updateVertexData(gl, data) {
+        this.vertexData = data;
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    }
+
     draw(gl) {
         gl.useProgram(this.shader.program);
         gl.bindVertexArray(this.vao);
@@ -131,70 +140,6 @@ class MeshObject {
         else {
             gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
         }   
-    }
-}
-
-// =============================================================
-// MATH UTILS
-// =============================================================
-class MathUtils {
-    static PI = Math.PI;
-    static TWO_PI = Math.PI * 2;
-
-    static degToRad(degrees) {
-        return degrees * MathUtils.PI / 180;
-    }
-
-    static radToDeg(radians) {
-        return radians * 180 / MathUtils.PI;
-    }
-
-    static createCircleGeometry(points = 100, radius = 0.5) {
-        let vertexData = new Float32Array(points * 2);
-        let indexData = new Uint16Array(points);
-
-        for (let i = 0; i < points; i++) {
-            const angle = (i / points) * (2 * Math.PI);
-
-            const pX = radius * Math.cos(angle);
-            const pY = radius * Math.sin(angle);
-
-            vertexData[i * 2] = pX;
-            vertexData[i * 2 + 1] = pY;
-            indexData[i] = i;
-        }
-
-        return { vertexData, indexData }
-    }
-
-    static createSolidCircleGeometry(points = 100, radius = 0.5) {
-        // 1 center + points perimeter vertices
-        let vertexData = new Float32Array((points + 1) * 2);
-        let indexData = new Uint16Array(points + 2);
-
-        // Center vertex
-        vertexData[0] = 0.0;
-        vertexData[1] = 0.0;
-        indexData[0] = 0;
-
-        // Perimeter vertices
-        for (let i = 0; i < points; i++) {
-            const angle = (i / points) * (2 * Math.PI);
-
-            const pX = radius * Math.cos(angle);
-            const pY = radius * Math.sin(angle);
-
-            const vertex = i + 1;
-
-            vertexData[vertex * 2] = pX;
-            vertexData[vertex * 2 + 1] = pY;
-            indexData[vertex] = vertex;
-        }
-
-        // Repeat First one again
-        indexData[points + 1] = 1;
-
-        return { vertexData, indexData }
     }
 }
 
@@ -289,11 +234,94 @@ class RenderSystem {
 }
 
 // =============================================================
+// GUI
+// =============================================================
+class GUI {
+    constructor(options = {}) {
+        this.renderSystem = options.renderSystem;
+        this.gui = new lil.GUI();
+        this.state = {
+            // Vertex Positions
+            v0x: -0.5, v0y: -0.5,
+            v1x: 0.5,  v1y: -0.5,
+            v2x: 0.5,  v2y: 0.5,
+            v3x: -0.5, v3y: 0.5,
+
+            // Vertex Colors
+            // Triangle 0 Color
+            r0: 1.0, g0: 0.0, b0: 0.0,
+            // Triangle 1 Color
+            r1: 0.0, g1: 0.0, b1: 1.0,
+            
+        };
+        this.createGUIFolder();
+        this.onUpdateGUI();
+    }
+
+    createGUIFolder() {
+        const rectangleFolder = this.gui.addFolder("Rectangle");
+
+        const vertexFolder = rectangleFolder.addFolder("Vertex");
+        const vertex0Folder = vertexFolder.addFolder("Vertex 0");
+        vertex0Folder.add(this.state, "v0x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex0Folder.add(this.state, "v0y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+        const vertex1Folder = vertexFolder.addFolder("Vertex 1");
+        vertex1Folder.add(this.state, "v1x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex1Folder.add(this.state, "v1y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+        const vertex2Folder = vertexFolder.addFolder("Vertex 2");
+        vertex2Folder.add(this.state, "v2x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex2Folder.add(this.state, "v2y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+        const vertex3Folder = vertexFolder.addFolder("Vertex 3");
+        vertex3Folder.add(this.state, "v3x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex3Folder.add(this.state, "v3y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+        
+
+        const colorFolder = rectangleFolder.addFolder("Color");
+        const color0Folder = colorFolder.addFolder("Triangle 0");
+        color0Folder.add(this.state, "r0", 0, 1).name("R").onChange(() => this.onUpdateGUI());
+        color0Folder.add(this.state, "g0", 0, 1).name("G").onChange(() => this.onUpdateGUI());
+        color0Folder.add(this.state, "b0", 0, 1).name("B").onChange(() => this.onUpdateGUI());
+        const color1Folder = colorFolder.addFolder("Triangle 1");
+        color1Folder.add(this.state, "r1", 0, 1).name("R").onChange(() => this.onUpdateGUI());
+        color1Folder.add(this.state, "g1", 0, 1).name("G").onChange(() => this.onUpdateGUI());
+        color1Folder.add(this.state, "b1", 0, 1).name("B").onChange(() => this.onUpdateGUI());
+    }
+
+    onUpdateGUI() {
+        const rectangle = this.renderSystem.getMeshObject("rectangle");
+
+        const vertexData = new Float32Array([
+            this.state.v0x, this.state.v0y,
+            this.state.r0, this.state.g0, this.state.b0,
+
+            this.state.v1x, this.state.v1y,
+            this.state.r0, this.state.g0, this.state.b0,
+
+            this.state.v2x, this.state.v2y,
+            this.state.r0, this.state.g0, this.state.b0,
+
+            //------
+            this.state.v0x, this.state.v0y,
+            this.state.r1, this.state.g1, this.state.b1,
+
+            this.state.v2x, this.state.v2y,
+            this.state.r1, this.state.g1, this.state.b1,
+
+            this.state.v3x, this.state.v3y,
+            this.state.r1, this.state.g1, this.state.b1,
+        ]);
+
+        rectangle.updateVertexData(this.renderSystem.gl, vertexData);
+    }
+}
+
+// =============================================================
 // APP
 // =============================================================
 class App {
     constructor() {
         this.renderSystem = null;
+        this.gui = null;
         this.init();
         this.play();
     }
@@ -305,24 +333,33 @@ class App {
         this.createScene();
         this.renderSystem.init();
 
+        this.gui = new GUI({
+            renderSystem: this.renderSystem
+        });
+
     }
 
     createShaders() {
         // Shaders
-        const basicShader = new Shader({
+        const colorVertexShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                in vec3 a_color;
+
+                out vec4 v_color;
 
                 void main() {
                     gl_Position = vec4(a_position, 0.0, 1.0);
+                    v_color = vec4(a_color, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
                 precision mediump float;
+                in vec4 v_color;
                 out vec4 out_Color;
 
                 void main() {
-                    out_Color = vec4(0.39, 0.33, 0.58, 1.0);
+                    out_Color = v_color;
                 }
             `,
             attributes: { 
@@ -330,11 +367,16 @@ class App {
                     variable: "a_position",
                     type: "vec2",
                     location: null
+                },
+                color: {
+                    variable: "a_color",
+                    type: "vec3",
+                    location: null
                 }
             }
         });
         // Add to RenderSystem
-        this.renderSystem.addShader("basicShader",basicShader);
+        this.renderSystem.addShader("colorVertexShader",colorVertexShader);
     }
 
     createBaseScene() {
@@ -343,22 +385,43 @@ class App {
     }
 
     createScene() {
-        // Circle Geometry
-        const circleGeometry = MathUtils.createSolidCircleGeometry(32, 0.5);
-
         // Meshes
-        const circle = new MeshObject({
-            shader: this.renderSystem.getShader("basicShader"),
+        const rectangle = new MeshObject({
+            shader: this.renderSystem.getShader("colorVertexShader"),
 
-            /*
-                  #5---#4
-                /         \
-                #0         #3
-                \         /
-                  #1---#2
-            */
-            vertexData: circleGeometry.vertexData,
-            indexData: circleGeometry.indexData,
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                    v3--------v2
+                    |       /  |
+                    |    /     |
+                    |  /       |
+                    v0--------v1
+                */
+                
+                -0.5, -0.5,         //X, Y
+                1.0, 0.0, 0.0,      //R, G, B
+
+                0.5, -0.5,          //X, Y
+                1.0, 0.0, 0.0,      //R, G, B
+
+                0.5, 0.5,           //X, Y
+                1.0, 0.0, 0.0,      //R, G, B   
+
+                -0.5, -0.5,         //X, Y
+                0.0, 0.0, 1.0,      //R, G, B
+
+                0.5, 0.5,           //X, Y
+                0.0, 0.0, 1.0,      //R, G, B   
+
+                -0.5, 0.5,          //X, Y
+                0.0, 0.0, 1.0       //R, G, B   
+            ]),
+
+            indexData: new Uint16Array([
+                0, 1, 2,
+                3, 4, 5
+            ]),
 
             vertexBufferLayout: [
                 {
@@ -366,16 +429,24 @@ class App {
                     size: 2,
                     type: "FLOAT",
                     normalized: false,
-                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
                     offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                },
+                {
+                    attribute: "color",
+                    size: 3,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 2 * Float32Array.BYTES_PER_ELEMENT
                 }
             ],
 
-            drawMode: "TRIANGLE_FAN",
+            drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("circle",circle);
+        this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     
     play() {

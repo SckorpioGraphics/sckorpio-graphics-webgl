@@ -1,10 +1,14 @@
 /* #############################################################
-Chapter 4i: Learning Topology — TRIANGLE_FAN
+Chapter 7f: Multiple Objects and renderOrder
 
 Topics:
-- Fill a hexagon with TRIANGLE_FAN
+- Rendering multiple objects
+- A Grid and a Triangle and Rectagle
+- Add renderOrder in MeshObject
+- Use renderOrder to sort the meshes
 ###############################################################
 */
+
 
 // =============================================================
 // SHADER
@@ -16,6 +20,7 @@ class Shader {
 
         this.program = null;
         this.attributes = options.attributes || {};
+        this.uniforms = options.uniforms || {};
     }
 
     createShader(gl, type, source) {
@@ -60,10 +65,55 @@ class Shader {
         gl.deleteShader(fragmentShader);
         if(!this.program) return;
 
+        // save attribute locations
         for (const attribute of Object.values(this.attributes)) {
             attribute.location = gl.getAttribLocation(this.program, attribute.variable);
         }
 
+        // save uniform locations
+        for (const uniform of Object.values(this.uniforms)) {
+            uniform.location = gl.getUniformLocation(this.program, uniform.variable);
+        }
+    }
+
+    setUniform(gl, key, value) {
+        const uniform = this.uniforms[key];
+
+        if (!uniform || uniform.location === null) return;
+
+        switch (uniform.type) {
+            case "float":
+                gl.uniform1f(uniform.location, value);
+                break;
+
+            case "int": 
+                gl.uniform1i(uniform.location, value);
+                break;
+
+            case "vec2":
+                gl.uniform2fv(uniform.location, value);
+                break;
+
+            case "vec3":
+                gl.uniform3fv(uniform.location, value);
+                break;
+
+            case "vec4":
+                gl.uniform4fv(uniform.location, value);
+                break;
+
+            case "mat3":
+                gl.uniformMatrix3fv(uniform.location, false, value);
+                break;
+
+            case "mat4":
+                gl.uniformMatrix4fv(uniform.location, false, value);
+                break;
+
+            case "sampler2D":
+                gl.uniform1i(uniform.location, value);
+                break;
+        }
     }
 }
 
@@ -73,9 +123,12 @@ class Shader {
 class MeshObject {
     constructor(options = {}) {
         // CPU Data
+        this.renderOrder = options.renderOrder || 0;
         this.vertexData = options.vertexData;
         this.indexData = options.indexData || null;
+        this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
+        this.uniforms = options.uniforms || {};
 
         // GPU Data
         this.shader = options.shader;
@@ -94,7 +147,7 @@ class MeshObject {
         // Vertex Buffer
         this.vbo = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl.STATIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl[this.dataUsage]);
 
         // Vertex Array
         this.vao = gl.createVertexArray();
@@ -122,8 +175,23 @@ class MeshObject {
         this.drawType = gl[this.drawType];
     }
 
-    draw(gl) {
+    updateVertexData(gl, data) {
+        this.vertexData = data;
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    }
+
+    setupShader(gl) {
         gl.useProgram(this.shader.program);
+
+        for (const [key, value] of Object.entries(this.uniforms)) {
+            this.shader.setUniform(gl, key, value);
+        }
+    }
+
+    draw(gl) {
+        this.setupShader(gl);
+
         gl.bindVertexArray(this.vao);
         if(this.indexData) {
             gl.drawElements(this.drawMode, this.drawCount, this.drawType, this.drawOffset);
@@ -186,6 +254,13 @@ class RenderSystem {
         return this.meshObjects[name];
     }
 
+    sortMeshes() {
+        this.meshObjects = Object.fromEntries(
+            Object.entries(this.meshObjects)
+                .sort(([, a], [, b]) => a.renderOrder - b.renderOrder)
+        );
+    }
+
     setClearColor(r,g,b,a){
         this.clearColor = [r,g,b,a];
     }
@@ -202,6 +277,8 @@ class RenderSystem {
         for(const meshObject of Object.values(this.meshObjects)) {
             meshObject.init(gl);
         }
+        // sort meshes
+        this.sortMeshes();
     }
 
     update() {
@@ -225,11 +302,33 @@ class RenderSystem {
 }
 
 // =============================================================
+// GUI
+// =============================================================
+class GUI {
+    constructor(options = {}) {
+        this.renderSystem = options.renderSystem;
+        this.gui = new lil.GUI();
+        this.state = {};
+        this.createGUIFolder();
+        this.onUpdateGUI();
+    }
+
+    createGUIFolder() {
+    
+    }
+
+    onUpdateGUI() {
+        
+    }
+}
+
+// =============================================================
 // APP
 // =============================================================
 class App {
     constructor() {
         this.renderSystem = null;
+        this.gui = null;
         this.init();
         this.play();
     }
@@ -240,6 +339,10 @@ class App {
         this.createBaseScene();
         this.createScene();
         this.renderSystem.init();
+
+        this.gui = new GUI({
+            renderSystem: this.renderSystem
+        });
 
     }
 
@@ -255,10 +358,13 @@ class App {
             `,
             fragmentShaderSource: `#version 300 es
                 precision mediump float;
+
+                uniform vec4 u_color;
+
                 out vec4 out_Color;
 
                 void main() {
-                    out_Color = vec4(0.39, 0.33, 0.58, 1.0);
+                    out_Color = u_color;
                 }
             `,
             attributes: { 
@@ -267,10 +373,55 @@ class App {
                     type: "vec2",
                     location: null
                 }
+            },
+            uniforms: { 
+                color: {
+                    variable: "u_color",
+                    type: "vec4",
+                    location: null
+                }
+            },
+
+        });
+
+        const colorVertexShader = new Shader({
+            vertexShaderSource: `#version 300 es
+                in vec2 a_position;
+                in vec3 a_color;
+
+                out vec4 v_color;
+
+                void main() {
+                    gl_Position = vec4(a_position, 0.0, 1.0);
+                    v_color = vec4(a_color, 1.0);
+                }
+            `,
+            fragmentShaderSource: `#version 300 es
+                precision mediump float;
+                in vec4 v_color;
+                out vec4 out_Color;
+
+                void main() {
+                    out_Color = v_color;
+                }
+            `,
+            attributes: { 
+                position: {
+                    variable: "a_position",
+                    type: "vec2",
+                    location: null
+                },
+                color: {
+                    variable: "a_color",
+                    type: "vec3",
+                    location: null
+                }
             }
         });
+
         // Add to RenderSystem
         this.renderSystem.addShader("basicShader",basicShader);
+        this.renderSystem.addShader("colorVertexShader",colorVertexShader);
     }
 
     createBaseScene() {
@@ -280,30 +431,27 @@ class App {
 
     createScene() {
         // Meshes
-        const hexagon = new MeshObject({
+        const triangle = new MeshObject({
+            renderOrder: 2,
             shader: this.renderSystem.getShader("basicShader"),
-
-            /*
-                  v6---v5
-                /   \ /   \
-               v1   v0    v4
-                \         /
-                  v2----v3
-            */
 
             // CPU DATA
             vertexData: new Float32Array([
-                0.0,  0.0,      // v0 - Center
-                -0.6,  0.0,     // v1
-                -0.3, -0.6,     // v2
-                0.3, -0.6,      // v3
-                0.6,  0.0,      // v4
-                0.3,  0.6,      // v5
-                -0.3,  0.6      // v6
+                /*
+                        v2
+                        /\
+                       /  \
+                      /    \
+                    v0------v1
+                */
+                
+                -0.5, 0.0,
+                -0.3, 0.4,
+                -0.1, 0.0
             ]),
 
             indexData: new Uint16Array([
-                0, 1, 2, 3, 4, 5, 6, 1
+                0, 1, 2
             ]),
 
             vertexBufferLayout: [
@@ -317,11 +465,133 @@ class App {
                 }
             ],
 
-            drawMode: "TRIANGLE_FAN",
+            uniforms: {
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+            },
+
+            drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"
         });
+
+        const rectangle = new MeshObject({
+            renderOrder: 0,
+            shader: this.renderSystem.getShader("colorVertexShader"),
+
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                    v3--------v2
+                    |       /  |
+                    |    /     |
+                    |  /       |
+                    v0--------v1
+                */
+                
+                0.2, -0.2,          //X, Y
+                1.0, 0.0, 0.0,      //R, G, B
+
+                0.6, -0.2,          //X, Y
+                0.0, 1.0, 0.0,      //R, G, B
+
+                0.6, 0.2,           //X, Y
+                0.0, 0.0, 1.0,      //R, G, B   
+
+                0.2, 0.2,           //X, Y
+                1.0, 1.0, 0.0       //R, G, B   
+            ]),
+
+            indexData: new Uint16Array([
+                0, 1, 2,
+                0, 2, 3
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                },
+                {
+                    attribute: "color",
+                    size: 3,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 2 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            drawMode: "TRIANGLES",
+            drawType: "UNSIGNED_SHORT"
+        });
+
+        const grid = new MeshObject({
+            renderOrder: 1,
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            /*
+                    v1------------v2
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    |--|--|--|--|--|
+                    v0------------v1
+            */
+
+            vertexData: new Float32Array([
+                // Vertical lines
+                -0.8, -1.0,  -0.8, 1.0,
+                -0.6, -1.0,  -0.6, 1.0,
+                -0.4, -1.0,  -0.4, 1.0,
+                -0.2, -1.0,  -0.2, 1.0,
+                0.0, -1.0,   0.0, 1.0,
+                0.2, -1.0,   0.2, 1.0,
+                0.4, -1.0,   0.4, 1.0,
+                0.6, -1.0,   0.6, 1.0,
+                0.8, -1.0,   0.8, 1.0,
+
+                // Horizontal lines
+                -1.0, -0.8,   1.0, -0.8,
+                -1.0, -0.6,   1.0, -0.6,
+                -1.0, -0.4,   1.0, -0.4,
+                -1.0, -0.2,   1.0, -0.2,
+                -1.0,  0.0,   1.0,  0.0,
+                -1.0,  0.2,   1.0,  0.2,
+                -1.0,  0.4,   1.0,  0.4,
+                -1.0,  0.6,   1.0,  0.6,
+                -1.0,  0.8,   1.0,  0.8
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [0.5, 0.8, 0.8, 1.0] // Sckorpio Grid Cyan
+            },
+
+            drawMode: "LINES",
+            drawType: "UNSIGNED_SHORT",
+            drawCount: 36
+
+        });
+
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("hexagon",hexagon);
+        this.renderSystem.addMeshObject("triangle",triangle);
+        this.renderSystem.addMeshObject("rectangle",rectangle);
+        this.renderSystem.addMeshObject("grid",grid);
     }
     
     play() {

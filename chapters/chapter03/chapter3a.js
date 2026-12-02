@@ -1,9 +1,8 @@
 /* #############################################################
-Chapter 3a: Creating Multiple Triangles
+Chapter 3a: Learning Topology — POINTS
 
 Topics:
-- Multiple triangles in a single draw call
-- drawArrays()
+- Making Points
 ###############################################################
 */
 
@@ -75,14 +74,15 @@ class MeshObject {
     constructor(options = {}) {
         // CPU Data
         this.vertexData = options.vertexData;
+        this.indexData = options.indexData || null;
         this.vertexBufferLayout = options.vertexBufferLayout || [];
 
         // GPU Data
         this.shader = options.shader;
         this.drawMode = options.drawMode || "TRIANGLES";
-        this.drawCount = options.drawCount;
+        this.drawCount = options.drawCount || 0;
         this.drawOffset = options.drawOffset || 0;
-        this.indexType = options.indexType || "UNSIGNED_SHORT";
+        this.drawType = options.drawType || "UNSIGNED_SHORT";
 
         // GPU Resources
         this.vao = null;
@@ -108,15 +108,29 @@ class MeshObject {
             gl.vertexAttribPointer(location, layout.size, gl[layout.type], layout.normalized, layout.stride, layout.offset);
         }
 
+        // Index Buffer
+        if(this.indexData) {
+            this.ibo = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl.STATIC_DRAW);
+            // also set draw count to index counts
+            this.drawCount = this.indexData.length;
+        }
+
         // Draw Configuration
         this.drawMode = gl[this.drawMode];
-        this.indexType = gl[this.indexType];
+        this.drawType = gl[this.drawType];
     }
 
     draw(gl) {
         gl.useProgram(this.shader.program);
         gl.bindVertexArray(this.vao);
-        gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
+        if(this.indexData) {
+            gl.drawElements(this.drawMode, this.drawCount, this.drawType, this.drawOffset);
+        }  
+        else {
+            gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
+        }   
     }
 }
 
@@ -236,6 +250,7 @@ class App {
                 in vec2 a_position;
 
                 void main() {
+                    gl_PointSize = 8.0;
                     gl_Position = vec4(a_position, 0.0, 1.0);
                 }
             `,
@@ -266,26 +281,26 @@ class App {
 
     createScene() {
         // Meshes
-        const triangle = new MeshObject({
+        const points = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
+            /*
+                 v0          v2          v4
+            
+                      v1          v3          v5
+            */
+
             vertexData: new Float32Array([
-                //     v1       v4       v7
-                //     /\       /\       /\
-                //    /  \     /  \     /  \
-                //   v0--v2   v3--v5   v6--v8
+                -0.6,  0.2,     // v0
+                -0.4, -0.2,     // v1
+                -0.2,  0.2,     // v2
+                0.0, -0.2,      // v3
+                0.2,  0.2,      // v4
+                0.4, -0.2       // v5
+            ]),
 
-                -0.8, 0.0,  // v0
-                -0.6, 0.4,  // v1
-                -0.4, 0.0,  // v2
-
-                -0.3, 0.3,  // v3
-                0.0,-0.3,  // v4
-                0.3, 0.3,  // v5
-
-                0.4, 0.0,  // v6
-                0.6, 0.4,  // v7
-                0.8, 0.0   // v8
+            indexData: new Uint16Array([
+                0, 1, 2, 3, 4, 5
             ]),
 
             vertexBufferLayout: [
@@ -299,11 +314,11 @@ class App {
                 }
             ],
 
-            drawMode: "TRIANGLES",
-            drawCount: 9
+            drawMode: "POINTS",
+            drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("triangle",triangle);
+        this.renderSystem.addMeshObject("points",points);
     }
     
     play() {

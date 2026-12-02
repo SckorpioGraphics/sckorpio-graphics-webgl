@@ -1,14 +1,11 @@
 /* #############################################################
-Chapter 9a: 2D Space
+Chapter 9a: 2D Projection Matrix
 
 Topics:
-- Creating a basic rectangle
-- Vertex data in pixel space
-- Uniforms for screen-space data
-- Pixel space to clip space conversion
+- Creating a projection matrix in GLSL Shader itself
+- Camera space -> clip space
 ###############################################################
 */
-
 
 // =============================================================
 // SHADER
@@ -118,6 +115,22 @@ class Shader {
 }
 
 // =============================================================
+// CAMERA
+// =============================================================
+class Camera {
+    //camera pixel bounds
+    width = 0.0;
+    height = 0.0;
+
+    // FUNCTIONs
+    update(gl) {
+        // Match the camera's viewing region
+        this.width = gl.canvas.width;
+        this.height = gl.canvas.height;
+    }
+}
+
+// =============================================================
 // MESH
 // =============================================================
 class MeshObject {
@@ -211,6 +224,10 @@ class RenderSystem {
         this.clearColor = [];
         this.shaders = {};
         this.meshObjects = {};
+        this.camera = new Camera();
+        this.commonUniforms = {
+            cameraBounds: null
+        };
     }
 
     initWebgl() {
@@ -275,18 +292,33 @@ class RenderSystem {
         const gl = this.gl;
         // resize canvas
         this.resizeCanvasToDisplaySize();
+        // update camera
+        this.camera.update(gl);
     }
 
     render() {
         const gl = this.gl;
         // viewport
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+
         // Background
         gl.clearColor(this.clearColor[0],this.clearColor[1],this.clearColor[2],this.clearColor[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
+
+        // set common uniforms
+        this.commonUniforms["cameraBounds"] = [this.camera.width,this.camera.height];
+
+        // apply common uniforms to shaders
+        for(const shader of Object.values(this.shaders)){
+            gl.useProgram(shader.program);
+
+            for (const [key, value] of Object.entries(this.commonUniforms)) {
+                shader.setUniform(gl, key, value);
+            }
+        }
+        
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
-            mesh.uniforms.resolution = [gl.canvas.width,gl.canvas.height];
             meshObject.draw(gl);
         }  
     }
@@ -342,19 +374,27 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
-                uniform vec2 u_resolution;
+                uniform vec2 u_cameraBounds;
 
                 void main() {
-                    // Pixel space to [0, 1]
-                    vec2 zeroToOne = a_position / u_resolution;
+                    float width  = u_cameraBounds.x;
+                    float height = u_cameraBounds.y;
 
-                    // [0, 1] to [0, 2]
-                    vec2 zeroToTwo = zeroToOne * 2.0;
+                    // ----------------------------
+                    // Projection Matrix
+                    // ----------------------------
+                    mat3 projectionMatrix = mat3(
+                        2.0 / width,  0.0,           0.0,
+                        0.0,          2.0 / height,  0.0,
+                        -1.0,         -1.0,          1.0
+                    );
 
-                    // [0, 2] to [-1, 1]
-                    vec2 clipPostion = zeroToTwo - 1.0;
+                    // ----------------------------
+                    // Camera Space -> Clip Space
+                    // ----------------------------
 
-                    gl_Position = vec4(clipPostion, 0.0, 1.0);
+                    vec3 clipPosition = projectionMatrix * vec3(a_position, 1.0);
+                    gl_Position = vec4(clipPosition.xy,0.0,1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -376,8 +416,8 @@ class App {
                 }
             },
             uniforms: { 
-                resolution: {
-                    variable: "u_resolution",
+                cameraBounds: {
+                    variable: "u_cameraBounds",
                     type: "vec2",
                     location: null
                 },
@@ -400,24 +440,65 @@ class App {
 
     createScene() {
         // Meshes
+        const triangle = new MeshObject({
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                        v2
+                        /\
+                       /  \
+                      /    \
+                    v0------v1
+                */
+                
+                200, 200,
+                400, 200,
+                300, 400
+            ]),
+
+            indexData: new Uint16Array([
+                0, 1, 2
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+            },
+
+            drawMode: "TRIANGLES",
+            drawType: "UNSIGNED_SHORT"
+        });
+
         const rectangle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
             // CPU DATA
             vertexData: new Float32Array([
                 /*
-                    v1--------v3
+                    v3--------v2
                     | \        |
                     |   \      |
                     |     \    |
                     |       \  |
-                    v0________v2
+                    v0________v1
                 */
                 
-                20, 20,
-                200, 20,
-                200, 100,
-                20, 100
+                500, 100,
+                900, 100,
+                900, 300,
+                500, 300
             ]),
 
             indexData: new Uint16Array([
@@ -437,14 +518,14 @@ class App {
             ],
 
             uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
-                resolution: [0,0]
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
             },
 
             drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
+        this.renderSystem.addMeshObject("triangle",triangle);
         this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     

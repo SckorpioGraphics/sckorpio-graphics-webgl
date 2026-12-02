@@ -1,11 +1,13 @@
 /* #############################################################
-Chapter 5d: Dynamic Filled Polygon
+Chapter 5d: Rectangle with Two Rectangles and Vertex Colors
 
 Topics:
-- Learning Topology TRIANGLE_FAN
-- Making a Polygon to Circle
+- Making a rectangle with 2 different rectangles
+- Observe how interpolation works between these rectangles
+- Create the gradient effect
 ###############################################################
 */
+
 
 // =============================================================
 // SHADER
@@ -106,6 +108,7 @@ class MeshObject {
         for(const layout of this.vertexBufferLayout) {
             const attribute = this.shader.attributes[layout.attribute];
             const location = attribute.location;
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
             gl.enableVertexAttribArray(location);
             gl.vertexAttribPointer(location, layout.size, gl[layout.type], layout.normalized, layout.stride, layout.offset);
         }
@@ -114,7 +117,7 @@ class MeshObject {
         if(this.indexData) {
             this.ibo = gl.createBuffer();
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl[this.dataUsage]);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl.STATIC_DRAW);
             // also set draw count to index counts
             this.drawCount = this.indexData.length;
         }
@@ -128,13 +131,6 @@ class MeshObject {
         this.vertexData = data;
         gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-    }
-
-    updateIndexData(gl, data) {
-        this.indexData = data;
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-        this.drawCount = this.indexData.length;
     }
 
     draw(gl) {
@@ -247,50 +243,74 @@ class GUI {
         this.renderSystem = options.renderSystem;
         this.gui = new lil.GUI();
         this.state = {
-            centerX: 0.0,
-            centerY: 0.0,
-            radius: 0.5,
-            points: 6
+            v0x: -0.5, v0y: -0.5,
+            v1x: 0.5, v1y: -0.5,
+            v2x: 0.5, v2y: 0.5,
+            v3x: -0.5, v3y: 0.5,
+
+            v0r: 1.0, v0g: 0.0, v0b: 0.0,
+            v1r: 0.0, v1g: 1.0, v1b: 0.0,
+            v2r: 0.0, v2g: 0.0, v2b: 1.0,
+            v3r: 1.0, v3g: 1.0, v3b: 0.0,
         };
         this.createGUIFolder();
         this.onUpdateGUI();
     }
 
     createGUIFolder() {
-        const polygonFolder = this.gui.addFolder("Polygon");
+        const rectangleFolder = this.gui.addFolder("Rectangle");
 
-        // Center
-        const centerFolder = polygonFolder.addFolder("Center");
-        centerFolder.add(this.state, "centerX", -1, 1).name("centerX").onChange(() => this.onUpdateGUI());
-        centerFolder.add(this.state, "centerY", -1, 1).name("centerY").onChange(() => this.onUpdateGUI());
+        const vertexFolder = rectangleFolder.addFolder("Vertex");
+        const vertex0Folder = vertexFolder.addFolder("Vertex 0");
+        vertex0Folder.add(this.state, "v0x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex0Folder.add(this.state, "v0y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+        const vertex1Folder = vertexFolder.addFolder("Vertex 1");
+        vertex1Folder.add(this.state, "v1x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex1Folder.add(this.state, "v1y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+        const vertex2Folder = vertexFolder.addFolder("Vertex 2");
+        vertex2Folder.add(this.state, "v2x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex2Folder.add(this.state, "v2y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
+        const vertex3Folder = vertexFolder.addFolder("Vertex 3");
+        vertex3Folder.add(this.state, "v3x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
+        vertex3Folder.add(this.state, "v3y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
 
-        // Dimension
-        const dimFolder = polygonFolder.addFolder("Dimensions");
-        dimFolder.add(this.state, "radius", 0, 1).name("length").onChange(() => this.onUpdateGUI());
-        dimFolder.add(this.state, "points", 3, 20, 1).name("points").onChange(() => this.onUpdateGUI());
+        const colorFolder = rectangleFolder.addFolder("Color");
+        const color0Folder = colorFolder.addFolder("Vertex 0");
+        color0Folder.add(this.state, "v0r", 0, 1).name("R").onChange(() => this.onUpdateGUI());
+        color0Folder.add(this.state, "v0g", 0, 1).name("G").onChange(() => this.onUpdateGUI());
+        color0Folder.add(this.state, "v0b", 0, 1).name("B").onChange(() => this.onUpdateGUI());
+        const color1Folder = colorFolder.addFolder("Vertex 1");
+        color1Folder.add(this.state, "v1r", 0, 1).name("R").onChange(() => this.onUpdateGUI());
+        color1Folder.add(this.state, "v1g", 0, 1).name("G").onChange(() => this.onUpdateGUI());
+        color1Folder.add(this.state, "v1b", 0, 1).name("B").onChange(() => this.onUpdateGUI());
+        const color2Folder = colorFolder.addFolder("Vertex 2");
+        color2Folder.add(this.state, "v2r", 0, 1).name("R").onChange(() => this.onUpdateGUI());
+        color2Folder.add(this.state, "v2g", 0, 1).name("G").onChange(() => this.onUpdateGUI());
+        color2Folder.add(this.state, "v2b", 0, 1).name("B").onChange(() => this.onUpdateGUI());
+        const color3Folder = colorFolder.addFolder("Vertex 3");
+        color3Folder.add(this.state, "v3r", 0, 1).name("R").onChange(() => this.onUpdateGUI());
+        color3Folder.add(this.state, "v3g", 0, 1).name("G").onChange(() => this.onUpdateGUI());
+        color3Folder.add(this.state, "v3b", 0, 1).name("B").onChange(() => this.onUpdateGUI());
     }
 
     onUpdateGUI() {
-        const polygon = this.renderSystem.getMeshObject("polygon");
+        const rectangle = this.renderSystem.getMeshObject("rectangle");
 
-        // Vertex and index data CPU side
-        const vertices = [];
-        const indices = [];
+        const vertexData = new Float32Array([
+            this.state.v0x, this.state.v0y,
+            this.state.v0r, this.state.v0g, this.state.v0b,
 
-        for(let i = 0; i < this.state.points; i++) {
-            const angle = (i / this.state.points) * (2 * Math.PI);
-            const x = this.state.centerX + Math.cos(angle) * this.state.radius;
-            const y = this.state.centerY + Math.sin(angle) * this.state.radius;
-            vertices.push(x);
-            vertices.push(y);
-            indices.push(i);
-        }
+            this.state.v1x, this.state.v1y,
+            this.state.v1r, this.state.v1g, this.state.v1b,
 
-        const vertexData = new Float32Array(vertices);
-        const indexData = new Uint16Array(indices);
+            this.state.v2x, this.state.v2y,
+            this.state.v2r, this.state.v2g, this.state.v2b,
 
-        polygon.updateVertexData(this.renderSystem.gl, vertexData);
-        polygon.updateIndexData(this.renderSystem.gl, indexData);
+            this.state.v3x, this.state.v3y,
+            this.state.v3r, this.state.v3g, this.state.v3b,
+        ]);
+
+        rectangle.updateVertexData(this.renderSystem.gl, vertexData);
     }
 }
 
@@ -320,20 +340,25 @@ class App {
 
     createShaders() {
         // Shaders
-        const basicShader = new Shader({
+        const colorVertexShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                in vec3 a_color;
+
+                out vec4 v_color;
 
                 void main() {
                     gl_Position = vec4(a_position, 0.0, 1.0);
+                    v_color = vec4(a_color, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
                 precision mediump float;
+                in vec4 v_color;
                 out vec4 out_Color;
 
                 void main() {
-                    out_Color = vec4(0.39, 0.33, 0.58, 1.0);
+                    out_Color = v_color;
                 }
             `,
             attributes: { 
@@ -341,11 +366,16 @@ class App {
                     variable: "a_position",
                     type: "vec2",
                     location: null
+                },
+                color: {
+                    variable: "a_color",
+                    type: "vec3",
+                    location: null
                 }
             }
         });
         // Add to RenderSystem
-        this.renderSystem.addShader("basicShader",basicShader);
+        this.renderSystem.addShader("colorVertexShader",colorVertexShader);
     }
 
     createBaseScene() {
@@ -355,28 +385,35 @@ class App {
 
     createScene() {
         // Meshes
-        const polygon = new MeshObject({
-            shader: this.renderSystem.getShader("basicShader"),
+        const rectangle = new MeshObject({
+            shader: this.renderSystem.getShader("colorVertexShader"),
 
             // CPU DATA
-            /*
-                  #5---#4
-                /         \
-                #0         #3
-                \         /
-                  #1---#2
-            */
             vertexData: new Float32Array([
-                -0.6,  0.0,  // v0
-                -0.3, -0.6,  // v1
-                0.3, -0.6,   // v2
-                0.6,  0.0,   // v3
-                0.3,  0.6,   // v4
-                -0.3,  0.6   // v5
+                /*
+                    v3--------v2
+                    |       /  |
+                    |    /     |
+                    |  /       |
+                    v0--------v1
+                */
+                
+                -0.5, -0.5,         //X, Y
+                1.0, 0.0, 0.0,      //R, G, B
+
+                0.5, -0.5,          //X, Y
+                0.0, 1.0, 0.0,      //R, G, B
+
+                0.5, 0.5,           //X, Y
+                0.0, 0.0, 1.0,       //R, G, B   
+
+                -0.5, 0.5,          //X, Y
+                1.0, 1.0, 0.0       //R, G, B   
             ]),
 
             indexData: new Uint16Array([
-                0, 1, 2, 3, 4, 5
+                0, 1, 2,
+                0, 2, 3
             ]),
 
             vertexBufferLayout: [
@@ -385,16 +422,24 @@ class App {
                     size: 2,
                     type: "FLOAT",
                     normalized: false,
-                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
                     offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                },
+                {
+                    attribute: "color",
+                    size: 3,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 2 * Float32Array.BYTES_PER_ELEMENT
                 }
             ],
 
-            drawMode: "TRIANGLE_FAN",
+            drawMode: "TRIANGLES",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("polygon",polygon);
+        this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     
     play() {

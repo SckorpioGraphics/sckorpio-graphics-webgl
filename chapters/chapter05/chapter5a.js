@@ -1,12 +1,12 @@
 /* #############################################################
-Chapter 5a: Dynamic Triangle
+Chapter 5a: Varying Vertex Color
 
 Topics:
+- Using Vertex data itself for Vertex Color
 - Adding a basic UI to manipulate
-- Vertex positions
+- Vertex vertexData
 ###############################################################
 */
-
 
 // =============================================================
 // SHADER
@@ -250,9 +250,8 @@ class GUI {
     }
 
     createGUIFolder() {
-        const triangle = this.renderSystem.getMeshObject("triangle");
-
         const triangleFolder = this.gui.addFolder("Triangle");
+
         const vertex0Folder = triangleFolder.addFolder("Vertex 0");
         vertex0Folder.add(this.state, "v0x", -1, 1).name("X").onChange(() => this.onUpdateGUI());
         vertex0Folder.add(this.state, "v0y", -1, 1).name("Y").onChange(() => this.onUpdateGUI());
@@ -308,17 +307,20 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                out vec4 v_color;
 
                 void main() {
                     gl_Position = vec4(a_position, 0.0, 1.0);
+                    v_color = gl_Position * 0.5 + 0.5;
                 }
             `,
             fragmentShaderSource: `#version 300 es
                 precision mediump float;
+                in vec4 v_color;
                 out vec4 out_Color;
 
                 void main() {
-                    out_Color = vec4(0.39, 0.33, 0.58, 1.0);
+                    out_Color = v_color;
                 }
             `,
             attributes: { 
@@ -331,6 +333,8 @@ class App {
         });
         // Add to RenderSystem
         this.renderSystem.addShader("basicShader",basicShader);
+        // Set clear Color (Sckorpio Cyan)
+        this.renderSystem.setClearColor(0.32, 0.63, 0.67, 1.0);
     }
 
     createBaseScene() {

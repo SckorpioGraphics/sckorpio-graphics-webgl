@@ -1,92 +1,325 @@
-/*
-=============================================================
-WEBGL FUNDAMENTALS — ABSTRACTED LESSON TEMPLATE
-=============================================================
+/* #############################################################
+Chapter 2a: Creating Multiple Triangles
 
-Each lesson remains a self-contained module. Reusable classes
-reduce repeated setup while the shaders, vertex data, layouts,
-draw modes, and math that teach each graphics concept stay visible.
-
-SHADER
--------------------------------------------------------------
-Shader receives GLSL sources plus readable attribute and uniform
-names. It compiles and links the program and keeps those names
-separate from the GPU locations it resolves:
-
-  const shader = new Shader({
-      vertexShaderSource: `...`,
-      fragmentShaderSource: `...`,
-      attributes: { position: "a_position" },
-      uniforms: { color: "u_color" }
-  });
-
-Shader owns createShader(), createProgram(), and init(). Multiple
-meshes may use the same Shader instance.
-
-MESH
--------------------------------------------------------------
-MeshObject owns geometry, its VAO/VBO/optional IBO, vertex attribute
-configuration, and draw call. Configure every attribute in the
-layout; do not assume a fixed vertex format:
-
-  const layout = [
-      { attribute: "position", size: 2, type: "FLOAT",
-        normalized: false, stride: 20, offset: 0 * Float32Array.BYTES_PER_ELEMENT },
-      { attribute: "color", size: 3, type: "FLOAT",
-        normalized: false, stride: 20, offset: 8 }
-  ];
-
-Layouts may describe separate or interleaved buffers, texture
-coordinates, normals, and other vertex data. Configure index data,
-index type, topology, count, and offset when the lesson uses them.
-For indexed drawing, drawOffset is a byte offset; for drawArrays it
-is the first vertex.
-
-Use independent MeshObject objects for separate drawables. Reuse the
-shader and geometry options in a loop when objects are similar;
-each mesh still owns its own GPU resources and transforms.
-
-CAMERA AND CONTROLS
--------------------------------------------------------------
-Add Camera only when the lesson needs view/projection state. Add
-Controls for keyboard or pointer input. Keep both independent of
-MeshObject and RenderSystem.
-
-RENDER SYSTEM
--------------------------------------------------------------
-RenderSystem receives shader and mesh collections from App. It owns
-the canvas and WebGL context, initializes GPU resources, sets the
-viewport, clears, and coordinates mesh drawing. It does not create
-lesson-specific scene objects.
-
-ANIMATION AND PHYSICS
--------------------------------------------------------------
-Add AnimationSystem or PhysicsSystem only when a lesson needs it.
-Each system owns its respective animationInfos or physicsInfos and
-updates referenced meshes; keep those calculations out of MeshObject.
-
-APP AND SCENE COMPOSITION
--------------------------------------------------------------
-App creates objects, connects them, initializes systems, and
-coordinates execution. Keep environment setup separate from lesson
-geometry:
-
-  createEnvironment() {
-      // Camera, grid, axes, controls, or other needed common objects.
-  }
-
-  createLessonScene() {
-      // Lesson shaders, vertex data, layouts, meshes, and info records.
-  }
-
-Only add environment elements a lesson actually uses. Static lessons
-render once and on resize or input. Animated lessons start one frame
-loop and keep input handlers from starting duplicate loops.
-
-PRESERVE THE LESSON
--------------------------------------------------------------
-Keep the legacy lesson's geometry, topology, shader math, coordinate
-system, transform order, render order, interaction, and visual result.
-Abstraction replaces repeated infrastructure, not the concept being
-taught.
+Topics:
+- Multiple triangles in a single draw call
+- drawArrays()
+###############################################################
 */
+
+// =============================================================
+// SHADER
+// =============================================================
+class Shader {
+    constructor(options = {}) {
+        this.vertexShaderSource = options.vertexShaderSource;
+        this.fragmentShaderSource = options.fragmentShaderSource;
+
+        this.program = null;
+        this.attributes = options.attributes || {};
+    }
+
+    createShader(gl, type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+
+        if(gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
+
+        console.error("Shader Compilation Error:", gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+    }
+
+    createProgram(gl, vertexShader, fragmentShader) {
+        const program = gl.createProgram();
+        gl.attachShader(program, vertexShader);
+        gl.attachShader(program, fragmentShader);
+        gl.linkProgram(program);
+
+        if(gl.getProgramParameter(program, gl.LINK_STATUS)) return program;
+
+        console.error("Program Linking Error:", gl.getProgramInfoLog(program));
+        gl.deleteProgram(program);
+        return null;
+    }
+
+    init(gl) {
+        const vertexShader = this.createShader(gl, gl.VERTEX_SHADER, this.vertexShaderSource);
+        if(!vertexShader) {
+            return;
+        }
+
+        const fragmentShader = this.createShader(gl, gl.FRAGMENT_SHADER, this.fragmentShaderSource);
+        if(!fragmentShader) {
+            gl.deleteShader(vertexShader);
+            return;
+        }
+
+        this.program = this.createProgram(gl, vertexShader, fragmentShader);
+        gl.deleteShader(vertexShader);
+        gl.deleteShader(fragmentShader);
+        if(!this.program) return;
+
+        for (const attribute of Object.values(this.attributes)) {
+            attribute.location = gl.getAttribLocation(this.program, attribute.variable);
+        }
+
+    }
+}
+
+// =============================================================
+// MESH
+// =============================================================
+class MeshObject {
+    constructor(options = {}) {
+        // CPU Data
+        this.vertexData = options.vertexData;
+        this.vertexBufferLayout = options.vertexBufferLayout || [];
+
+        // GPU Data
+        this.shader = options.shader;
+        this.drawMode = options.drawMode || "TRIANGLES";
+        this.drawCount = options.drawCount;
+        this.drawOffset = options.drawOffset || 0;
+        this.indexType = options.indexType || "UNSIGNED_SHORT";
+
+        // GPU Resources
+        this.vao = null;
+        this.vbo = null;
+        this.ibo = null;
+    }
+
+    init(gl) {
+        // Vertex Buffer
+        this.vbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl.STATIC_DRAW);
+
+        // Vertex Array
+        this.vao = gl.createVertexArray();
+        gl.bindVertexArray(this.vao);
+
+        // Vertex Buffer Layout
+        for(const layout of this.vertexBufferLayout) {
+            const attribute = this.shader.attributes[layout.attribute];
+            const location = attribute.location;
+            gl.enableVertexAttribArray(location);
+            gl.vertexAttribPointer(location, layout.size, gl[layout.type], layout.normalized, layout.stride, layout.offset);
+        }
+
+        // Draw Configuration
+        this.drawMode = gl[this.drawMode];
+        this.indexType = gl[this.indexType];
+    }
+
+    draw(gl) {
+        gl.useProgram(this.shader.program);
+        gl.bindVertexArray(this.vao);
+        gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
+    }
+}
+
+// =============================================================
+// RENDER SYSTEM
+// =============================================================
+class RenderSystem {
+    constructor(options = {}) {
+        this.canvas = null;
+        this.gl = null;
+        this.clearColor = [];
+        this.shaders = {};
+        this.meshObjects = {};
+    }
+
+    initWebgl() {
+        this.canvas = document.querySelector("#c");
+        if(!this.canvas) {
+            console.error("Canvas element not found");
+            return;
+        }
+
+        this.gl = this.canvas.getContext("webgl2");
+        if(!this.gl) {
+            console.error("WebGL2 is not supported by this browser");
+            return;
+        }
+    }
+
+    resizeCanvasToDisplaySize(multiplier = 1) {
+        const width = (this.canvas.clientWidth * multiplier) | 0;
+        const height = (this.canvas.clientHeight * multiplier) | 0;
+
+        if(this.canvas.width !== width || this.canvas.height !== height) {
+            this.canvas.width = width;
+            this.canvas.height = height;
+        }
+    }
+
+    addShader(name, shader) {
+        this.shaders[name] = shader;
+    }
+
+    getShader(name) {
+        return this.shaders[name];
+    }
+
+    addMeshObject(name, meshObject) {
+        this.meshObjects[name] = meshObject;
+    }
+
+    getMeshObject(name) {
+        return this.meshObjects[name];
+    }
+
+    setClearColor(r,g,b,a){
+        this.clearColor = [r,g,b,a];
+    }
+
+    init() {
+        // webgl
+        this.initWebgl();
+        const gl = this.gl;
+        // shaders
+        for(const shader of Object.values(this.shaders)) {
+            shader.init(gl);
+        }
+        // meshes
+        for(const meshObject of Object.values(this.meshObjects)) {
+            meshObject.init(gl);
+        }
+    }
+
+    update() {
+        const gl = this.gl;
+        // resize canvas
+        this.resizeCanvasToDisplaySize();
+    }
+
+    render() {
+        const gl = this.gl;
+        // viewport
+        gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+        // Background
+        gl.clearColor(this.clearColor[0],this.clearColor[1],this.clearColor[2],this.clearColor[3]);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        // render meshes
+        for(const meshObject of Object.values(this.meshObjects)){
+            meshObject.draw(gl);
+        }  
+    }
+}
+
+// =============================================================
+// APP
+// =============================================================
+class App {
+    constructor() {
+        this.renderSystem = null;
+        this.init();
+        this.play();
+    }
+
+    init() {
+        this.renderSystem = new RenderSystem();
+        this.createShaders();
+        this.createBaseScene();
+        this.createScene();
+        this.renderSystem.init();
+
+    }
+
+    createShaders() {
+        // Shaders
+        const basicShader = new Shader({
+            vertexShaderSource: `#version 300 es
+                in vec2 a_position;
+
+                void main() {
+                    gl_Position = vec4(a_position, 0.0, 1.0);
+                }
+            `,
+            fragmentShaderSource: `#version 300 es
+                precision mediump float;
+                out vec4 out_Color;
+
+                void main() {
+                    out_Color = vec4(0.39, 0.33, 0.58, 1.0);
+                }
+            `,
+            attributes: { 
+                position: {
+                    variable: "a_position",
+                    type: "vec2",
+                    location: null
+                }
+            }
+        });
+        // Add to RenderSystem
+        this.renderSystem.addShader("basicShader",basicShader);
+    }
+
+    createBaseScene() {
+        // Set clear Color (Sckorpio Cyan)
+        this.renderSystem.setClearColor(0.32, 0.63, 0.67, 1.0);
+    }
+
+    createScene() {
+        // Meshes
+        const triangle = new MeshObject({
+            shader: this.renderSystem.getShader("basicShader"),
+
+            vertexData: new Float32Array([
+                //     v1       v4       v7
+                //     /\       /\       /\
+                //    /  \     /  \     /  \
+                //   v0--v2   v3--v5   v6--v8
+
+                -0.8, 0.0,  // v0
+                -0.6, 0.4,  // v1
+                -0.4, 0.0,  // v2
+
+                -0.3, 0.3,  // v3
+                0.0,-0.3,  // v4
+                0.3, 0.3,  // v5
+
+                0.4, 0.0,  // v6
+                0.6, 0.4,  // v7
+                0.8, 0.0   // v8
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            drawMode: "TRIANGLES",
+            drawCount: 9
+        });
+        // Add to RenderSystem
+        this.renderSystem.addMeshObject("triangle",triangle);
+    }
+    
+    play() {
+        this.renderSystem.update();
+        this.renderSystem.render();
+        requestAnimationFrame(() => this.play());
+    }
+}
+
+// =============================================================
+// MAIN
+// =============================================================
+function main() {
+    const app = new App();
+}
+
+window.addEventListener("DOMContentLoaded", main);
+
+export { main };

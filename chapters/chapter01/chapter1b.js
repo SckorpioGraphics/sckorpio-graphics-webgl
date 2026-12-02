@@ -1,8 +1,6 @@
 /* #############################################################
-Chapter 4f: Circle Outline — LINE_LOOP
-
-Topics:
-- Making a Circle
+Chapter 1b: Creating a Basic Triangle — Abstracted Structure
+- Template for the abstracted series
 ###############################################################
 */
 
@@ -13,7 +11,6 @@ class Shader {
     constructor(options = {}) {
         this.vertexShaderSource = options.vertexShaderSource;
         this.fragmentShaderSource = options.fragmentShaderSource;
-
         this.program = null;
         this.attributes = options.attributes || {};
     }
@@ -44,26 +41,29 @@ class Shader {
     }
 
     init(gl) {
+        // vertex shader
         const vertexShader = this.createShader(gl, gl.VERTEX_SHADER, this.vertexShaderSource);
         if(!vertexShader) {
             return;
         }
-
+        // fragment shader
         const fragmentShader = this.createShader(gl, gl.FRAGMENT_SHADER, this.fragmentShaderSource);
         if(!fragmentShader) {
             gl.deleteShader(vertexShader);
             return;
         }
-
+        // shader program
         this.program = this.createProgram(gl, vertexShader, fragmentShader);
+        // delete shaders after program is generated
         gl.deleteShader(vertexShader);
         gl.deleteShader(fragmentShader);
+        // if program wasnt created
         if(!this.program) return;
-
+        
+        // save attribute locations
         for (const attribute of Object.values(this.attributes)) {
             attribute.location = gl.getAttribLocation(this.program, attribute.variable);
         }
-
     }
 }
 
@@ -74,15 +74,13 @@ class MeshObject {
     constructor(options = {}) {
         // CPU Data
         this.vertexData = options.vertexData;
-        this.indexData = options.indexData || null;
         this.vertexBufferLayout = options.vertexBufferLayout || [];
 
         // GPU Data
         this.shader = options.shader;
         this.drawMode = options.drawMode || "TRIANGLES";
-        this.drawCount = options.drawCount || 0;
+        this.drawCount = options.drawCount;
         this.drawOffset = options.drawOffset || 0;
-        this.drawType = options.drawType || "UNSIGNED_SHORT";
 
         // GPU Resources
         this.vao = null;
@@ -108,63 +106,15 @@ class MeshObject {
             gl.vertexAttribPointer(location, layout.size, gl[layout.type], layout.normalized, layout.stride, layout.offset);
         }
 
-        // Index Buffer
-        if(this.indexData) {
-            this.ibo = gl.createBuffer();
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl.STATIC_DRAW);
-            // also set draw count to index counts
-            this.drawCount = this.indexData.length;
-        }
-
         // Draw Configuration
         this.drawMode = gl[this.drawMode];
-        this.drawType = gl[this.drawType];
     }
 
     draw(gl) {
+        // set shader
         gl.useProgram(this.shader.program);
         gl.bindVertexArray(this.vao);
-        if(this.indexData) {
-            gl.drawElements(this.drawMode, this.drawCount, this.drawType, this.drawOffset);
-        }  
-        else {
-            gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
-        }   
-    }
-}
-
-// =============================================================
-// MATH UTILS
-// =============================================================
-class MathUtils {
-    static PI = Math.PI;
-    static TWO_PI = Math.PI * 2;
-
-    static degToRad(degrees) {
-        return degrees * MathUtils.PI / 180;
-    }
-
-    static radToDeg(radians) {
-        return radians * 180 / MathUtils.PI;
-    }
-
-    static createCircleGeometry(points = 100, radius = 0.5) {
-        let vertexData = new Float32Array(points * 2);
-        let indexData = new Uint16Array(points);
-
-        for (let i = 0; i < points; i++) {
-            const angle = (i / points) * (2 * Math.PI);
-
-            const pX = radius * Math.cos(angle);
-            const pY = radius * Math.sin(angle);
-
-            vertexData[i * 2] = pX;
-            vertexData[i * 2 + 1] = pY;
-            indexData[i] = i;
-        }
-
-        return { vertexData, indexData }
+        gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
     }
 }
 
@@ -275,6 +225,7 @@ class App {
         this.createScene();
         this.renderSystem.init();
 
+        window.addEventListener("resize", () => this.play());
     }
 
     createShaders() {
@@ -313,22 +264,23 @@ class App {
     }
 
     createScene() {
-        // Circle Geometry
-        const circleGeometry = MathUtils.createCircleGeometry(100, 0.5);
-
         // Meshes
-        const circle = new MeshObject({
+        const triangle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
-            /*
-                  #5---#4
-                /         \
-                #0         #3
-                \         /
-                  #1---#2
-            */
-            vertexData: circleGeometry.vertexData,
-            indexData: circleGeometry.indexData,
+            vertexData: new Float32Array([
+                //         v2
+                //         /\
+                //        /  \
+                //       /    \
+                //      /      \
+                //     /        \
+                //    v0--------v1
+                
+                -0.5, 0.0,
+                 0.0, 0.5,
+                 0.5, 0.0
+            ]),
 
             vertexBufferLayout: [
                 {
@@ -341,17 +293,16 @@ class App {
                 }
             ],
 
-            drawMode: "LINE_LOOP",
-            drawType: "UNSIGNED_SHORT"
+            drawMode: "TRIANGLES",
+            drawCount: 3
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("circle",circle);
+        this.renderSystem.addMeshObject("triangle",triangle);
     }
     
     play() {
         this.renderSystem.update();
         this.renderSystem.render();
-        requestAnimationFrame(() => this.play());
     }
 }
 

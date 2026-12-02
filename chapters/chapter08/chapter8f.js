@@ -1,11 +1,11 @@
 /* #############################################################
-Chapter 8f: Multiple Objects and renderOrder
+Chapter 8f: 2D Camera
 
 Topics:
-- Rendering multiple objects
-- A Grid and a Triangle and Rectagle
-- Add renderOrder in MeshObject
-- Use renderOrder to sort the meshes
+- Introducing a 2D camera object
+- Defining camera bounds
+- Mapping camera bounds to clip space [-1,1]
+- Passing camera values to the shader
 ###############################################################
 */
 
@@ -118,12 +118,27 @@ class Shader {
 }
 
 // =============================================================
+// CAMERA
+// =============================================================
+class Camera {
+    //camera pixel bounds
+    width = 0.0;
+    height = 0.0;
+
+    // FUNCTIONs
+    update(gl) {
+        // Match the camera's viewing region
+        this.width = gl.canvas.width;
+        this.height = gl.canvas.height;
+    }
+}
+
+// =============================================================
 // MESH
 // =============================================================
 class MeshObject {
     constructor(options = {}) {
         // CPU Data
-        this.renderOrder = options.renderOrder || 0;
         this.vertexData = options.vertexData;
         this.indexData = options.indexData || null;
         this.dataUsage = options.dataUsage || "STATIC_DRAW";
@@ -212,6 +227,10 @@ class RenderSystem {
         this.clearColor = [];
         this.shaders = {};
         this.meshObjects = {};
+        this.camera = new Camera();
+        this.commonUniforms = {
+            cameraBounds: null
+        };
     }
 
     initWebgl() {
@@ -254,13 +273,6 @@ class RenderSystem {
         return this.meshObjects[name];
     }
 
-    sortMeshes() {
-        this.meshObjects = Object.fromEntries(
-            Object.entries(this.meshObjects)
-                .sort(([, a], [, b]) => a.renderOrder - b.renderOrder)
-        );
-    }
-
     setClearColor(r,g,b,a){
         this.clearColor = [r,g,b,a];
     }
@@ -277,23 +289,37 @@ class RenderSystem {
         for(const meshObject of Object.values(this.meshObjects)) {
             meshObject.init(gl);
         }
-        // sort meshes
-        this.sortMeshes();
     }
 
     update() {
         const gl = this.gl;
         // resize canvas
         this.resizeCanvasToDisplaySize();
+        // update camera
+        this.camera.update(gl);
     }
 
     render() {
         const gl = this.gl;
         // viewport
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+
         // Background
         gl.clearColor(this.clearColor[0],this.clearColor[1],this.clearColor[2],this.clearColor[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
+
+        // set common uniforms
+        this.commonUniforms["cameraBounds"] = [this.camera.width,this.camera.height];
+
+        // apply common uniforms to shaders
+        for(const shader of Object.values(this.shaders)){
+            gl.useProgram(shader.program);
+
+            for (const [key, value] of Object.entries(this.commonUniforms)) {
+                shader.setUniform(gl, key, value);
+            }
+        }
+        
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
             meshObject.draw(gl);
@@ -314,7 +340,7 @@ class GUI {
     }
 
     createGUIFolder() {
-    
+        
     }
 
     onUpdateGUI() {
@@ -351,9 +377,19 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                uniform vec2 u_cameraBounds;
 
                 void main() {
-                    gl_Position = vec4(a_position, 0.0, 1.0);
+                    // Pixel space to [0, 1]
+                    vec2 zeroToOne = a_position / u_cameraBounds;
+
+                    // [0, 1] to [0, 2]
+                    vec2 zeroToTwo = zeroToOne * 2.0;
+
+                    // [0, 2] to [-1, 1]
+                    vec2 clipPostion = zeroToTwo - 1.0;
+
+                    gl_Position = vec4(clipPostion, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -375,6 +411,11 @@ class App {
                 }
             },
             uniforms: { 
+                cameraBounds: {
+                    variable: "u_cameraBounds",
+                    type: "vec2",
+                    location: null
+                },
                 color: {
                     variable: "u_color",
                     type: "vec4",
@@ -383,45 +424,8 @@ class App {
             },
 
         });
-
-        const colorVertexShader = new Shader({
-            vertexShaderSource: `#version 300 es
-                in vec2 a_position;
-                in vec3 a_color;
-
-                out vec4 v_color;
-
-                void main() {
-                    gl_Position = vec4(a_position, 0.0, 1.0);
-                    v_color = vec4(a_color, 1.0);
-                }
-            `,
-            fragmentShaderSource: `#version 300 es
-                precision mediump float;
-                in vec4 v_color;
-                out vec4 out_Color;
-
-                void main() {
-                    out_Color = v_color;
-                }
-            `,
-            attributes: { 
-                position: {
-                    variable: "a_position",
-                    type: "vec2",
-                    location: null
-                },
-                color: {
-                    variable: "a_color",
-                    type: "vec3",
-                    location: null
-                }
-            }
-        });
-
         // Add to RenderSystem
         this.renderSystem.addShader("basicShader",basicShader);
-        this.renderSystem.addShader("colorVertexShader",colorVertexShader);
     }
 
     createBaseScene() {
@@ -432,7 +436,6 @@ class App {
     createScene() {
         // Meshes
         const triangle = new MeshObject({
-            renderOrder: 2,
             shader: this.renderSystem.getShader("basicShader"),
 
             // CPU DATA
@@ -445,9 +448,9 @@ class App {
                     v0------v1
                 */
                 
-                -0.5, 0.0,
-                -0.3, 0.4,
-                -0.1, 0.0
+                200, 200,
+                400, 200,
+                300, 400
             ]),
 
             indexData: new Uint16Array([
@@ -474,97 +477,28 @@ class App {
         });
 
         const rectangle = new MeshObject({
-            renderOrder: 0,
-            shader: this.renderSystem.getShader("colorVertexShader"),
+            shader: this.renderSystem.getShader("basicShader"),
 
             // CPU DATA
             vertexData: new Float32Array([
                 /*
                     v3--------v2
-                    |       /  |
-                    |    /     |
-                    |  /       |
-                    v0--------v1
+                    | \        |
+                    |   \      |
+                    |     \    |
+                    |       \  |
+                    v0________v1
                 */
                 
-                0.2, -0.2,          //X, Y
-                1.0, 0.0, 0.0,      //R, G, B
-
-                0.6, -0.2,          //X, Y
-                0.0, 1.0, 0.0,      //R, G, B
-
-                0.6, 0.2,           //X, Y
-                0.0, 0.0, 1.0,      //R, G, B   
-
-                0.2, 0.2,           //X, Y
-                1.0, 1.0, 0.0       //R, G, B   
+                500, 100,
+                900, 100,
+                900, 300,
+                500, 300
             ]),
 
             indexData: new Uint16Array([
                 0, 1, 2,
                 0, 2, 3
-            ]),
-
-            vertexBufferLayout: [
-                {
-                    attribute: "position",
-                    size: 2,
-                    type: "FLOAT",
-                    normalized: false,
-                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
-                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
-                },
-                {
-                    attribute: "color",
-                    size: 3,
-                    type: "FLOAT",
-                    normalized: false,
-                    stride: 5 * Float32Array.BYTES_PER_ELEMENT,
-                    offset: 2 * Float32Array.BYTES_PER_ELEMENT
-                }
-            ],
-
-            drawMode: "TRIANGLES",
-            drawType: "UNSIGNED_SHORT"
-        });
-
-        const grid = new MeshObject({
-            renderOrder: 1,
-            shader: this.renderSystem.getShader("basicShader"),
-
-            // CPU DATA
-            /*
-                    v1------------v2
-                    |--|--|--|--|--|
-                    |--|--|--|--|--|
-                    |--|--|--|--|--|
-                    |--|--|--|--|--|
-                    |--|--|--|--|--|
-                    v0------------v1
-            */
-
-            vertexData: new Float32Array([
-                // Vertical lines
-                -0.8, -1.0,  -0.8, 1.0,
-                -0.6, -1.0,  -0.6, 1.0,
-                -0.4, -1.0,  -0.4, 1.0,
-                -0.2, -1.0,  -0.2, 1.0,
-                0.0, -1.0,   0.0, 1.0,
-                0.2, -1.0,   0.2, 1.0,
-                0.4, -1.0,   0.4, 1.0,
-                0.6, -1.0,   0.6, 1.0,
-                0.8, -1.0,   0.8, 1.0,
-
-                // Horizontal lines
-                -1.0, -0.8,   1.0, -0.8,
-                -1.0, -0.6,   1.0, -0.6,
-                -1.0, -0.4,   1.0, -0.4,
-                -1.0, -0.2,   1.0, -0.2,
-                -1.0,  0.0,   1.0,  0.0,
-                -1.0,  0.2,   1.0,  0.2,
-                -1.0,  0.4,   1.0,  0.4,
-                -1.0,  0.6,   1.0,  0.6,
-                -1.0,  0.8,   1.0,  0.8
             ]),
 
             vertexBufferLayout: [
@@ -579,19 +513,15 @@ class App {
             ],
 
             uniforms: {
-                color: [0.5, 0.8, 0.8, 1.0] // Sckorpio Grid Cyan
+                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
             },
 
-            drawMode: "LINES",
-            drawType: "UNSIGNED_SHORT",
-            drawCount: 36
-
+            drawMode: "TRIANGLES",
+            drawType: "UNSIGNED_SHORT"
         });
-
         // Add to RenderSystem
         this.renderSystem.addMeshObject("triangle",triangle);
         this.renderSystem.addMeshObject("rectangle",rectangle);
-        this.renderSystem.addMeshObject("grid",grid);
     }
     
     play() {

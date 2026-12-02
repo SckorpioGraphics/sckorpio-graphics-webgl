@@ -1,5 +1,5 @@
 /* #############################################################
-   Chapter 11f: 2D Camera — Continuous Keyboard Controls
+   Chapter 10f: 2D Camera — Continuous Keyboard Controls
 
    Topics:
    - Camera position

@@ -1,12 +1,14 @@
 /* #############################################################
-Chapter 8b: Multiple Objects with Different colors
+Chapter 8b: 2D Space
 
 Topics:
-- No UI now
-- Rendering multiple objects
-- A Traingle and a Rectangle
+- Creating a basic rectangle
+- Vertex data in pixel space
+- Uniforms for screen-space data
+- Pixel space to clip space conversion
 ###############################################################
 */
+
 
 // =============================================================
 // SHADER
@@ -284,6 +286,7 @@ class RenderSystem {
         gl.clear(gl.COLOR_BUFFER_BIT);
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
+            mesh.uniforms.resolution = [gl.canvas.width,gl.canvas.height];
             meshObject.draw(gl);
         }  
     }
@@ -302,7 +305,7 @@ class GUI {
     }
 
     createGUIFolder() {
-    
+        
     }
 
     onUpdateGUI() {
@@ -339,9 +342,19 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                uniform vec2 u_resolution;
 
                 void main() {
-                    gl_Position = vec4(a_position, 0.0, 1.0);
+                    // Pixel space to [0, 1]
+                    vec2 zeroToOne = a_position / u_resolution;
+
+                    // [0, 1] to [0, 2]
+                    vec2 zeroToTwo = zeroToOne * 2.0;
+
+                    // [0, 2] to [-1, 1]
+                    vec2 clipPostion = zeroToTwo - 1.0;
+
+                    gl_Position = vec4(clipPostion, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -363,6 +376,11 @@ class App {
                 }
             },
             uniforms: { 
+                resolution: {
+                    variable: "u_resolution",
+                    type: "vec2",
+                    location: null
+                },
                 color: {
                     variable: "u_color",
                     type: "vec4",
@@ -395,9 +413,9 @@ class App {
                     v0------v1
                 */
                 
-                -0.5, 0.0,
-                -0.3, 0.4,
-                -0.1, 0.0
+                200, 200,
+                400, 200,
+                300, 400
             ]),
 
             indexData: new Uint16Array([
@@ -416,7 +434,8 @@ class App {
             ],
 
             uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+                color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
+                resolution: [0,0]
             },
 
             drawMode: "TRIANGLES",
@@ -429,18 +448,18 @@ class App {
             // CPU DATA
             vertexData: new Float32Array([
                 /*
-                    v1--------v3
+                    v3--------v2
                     | \        |
                     |   \      |
                     |     \    |
                     |       \  |
-                    v0________v2
+                    v0________v1
                 */
                 
-                0.2, -0.2,
-                0.6, -0.2,
-                0.6, 0.2,
-                0.2, 0.2
+                500, 100,
+                900, 100,
+                900, 300,
+                500, 300
             ]),
 
             indexData: new Uint16Array([
@@ -460,7 +479,8 @@ class App {
             ],
 
             uniforms: {
-                color: [0.0, 1.0, 1.0, 1.0]
+                color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
+                resolution: [0,0]
             },
 
             drawMode: "TRIANGLES",

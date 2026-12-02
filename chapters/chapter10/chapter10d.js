@@ -1,15 +1,15 @@
 /* #############################################################
-Chapter 10d: 2D World with Grid
+   Chapter 10d: 2D Camera — View Matrix
 
-Topics:
-- Creating a grid in pixel space
-- Creating a rectangle in pixel space
-- Vertex data in pixel space
-- projectionMatrix as a uniform mat3
-- Pixel space -> clip space
-- Inverted Y
-- Multiple objects in pixel space
-###############################################################
+   Topics:
+   - Camera position
+   - Camera zoom
+   - View matrix
+   - Uniform mat3
+   - Camera transformation
+   - World space -> camera space
+   - Matrix abstraction
+   #############################################################
 */
 
 
@@ -124,22 +124,44 @@ class Shader {
 // CAMERA
 // =============================================================
 class Camera {
-    //camera pixel bounds
-    width = 0.0;
-    height = 0.0;
+    // Camera bounds
+    width = 0;
+    height = 0;
 
+    // Camera Position
+    positionX = -300;
+    positionY = -200;
+    // Camera Zoom
+    zoom = 1.0;
+    // Speed
+    panSpeed = 50;
+    zoomSpeed = 0.1;
+
+    // View Matrix
+    viewMatrix = mat3.create();
     // Projection matrix
     projectionMatrix = mat3.create();
 
     // FUNCTIONs
     update(gl) {
+        // Match the camera's viewing region
+        this.width = gl.canvas.width;
+        this.height = gl.canvas.height;
+        this.updateViewMatrix(gl);
+        this.updateProjectionMatrix(gl);
+    }
+    updateViewMatrix(gl) {
+        // create View matrix
+        const matrix = mat3.create();
+        mat3.fromTranslation(matrix, [-this.positionX, -this.positionY]);
+        mat3.scale(matrix, matrix, [this.zoom, this.zoom]);
+        this.viewMatrix = matrix;
+    }
+    updateProjectionMatrix(gl) {
         // Camera bounds
         this.width = gl.canvas.width;
         this.height = gl.canvas.height;
-        this.updateProjectionMatrix(gl);
-    }
 
-    updateProjectionMatrix(gl) {
         // Create projection matrix
         this.projectionMatrix = mat3.fromValues(
             2 / this.width,  0,                  0,
@@ -245,7 +267,8 @@ class RenderSystem {
         this.meshObjects = {};
         this.camera = new Camera();
         this.commonUniforms = {
-            projectionMatrix: null
+            projectionMatrix: null,
+            viewMatrix: null
         };
     }
 
@@ -326,6 +349,7 @@ class RenderSystem {
 
         // set common uniforms
         this.commonUniforms["projectionMatrix"] = this.camera.projectionMatrix;
+        this.commonUniforms["viewMatrix"] = this.camera.viewMatrix;
 
         // apply common uniforms to shaders
         for(const shader of Object.values(this.shaders)){
@@ -356,11 +380,39 @@ class GUI {
     }
 
     createGUIFolder() {
-        
+        const cameraFolder = this.gui.addFolder("Camera");
+
+        const cameraControls = {
+            up: () => {
+                this.renderSystem.camera.positionY += this.renderSystem.camera.panSpeed;
+            },
+            left: () => {
+                this.renderSystem.camera.positionX -= this.renderSystem.camera.panSpeed;
+            },
+            down: () => {
+                this.renderSystem.camera.positionY -= this.renderSystem.camera.panSpeed;
+            },
+            right: () => {
+                this.renderSystem.camera.positionX += this.renderSystem.camera.panSpeed;
+            },
+            zoomIn: () => {
+                this.renderSystem.camera.zoom += this.renderSystem.camera.zoomSpeed;
+            },
+            zoomOut: () => {
+                this.renderSystem.camera.zoom = Math.max(0.1, this.renderSystem.camera.zoom - this.renderSystem.camera.zoomSpeed);
+            }
+        };
+
+        cameraFolder.add(cameraControls, "up").name("↑ Up");
+        cameraFolder.add(cameraControls, "left").name("← Left");
+        cameraFolder.add(cameraControls, "down").name("↓ Down");
+        cameraFolder.add(cameraControls, "right").name("→ Right");
+        cameraFolder.add(cameraControls, "zoomIn").name("Zoom In");
+        cameraFolder.add(cameraControls, "zoomOut").name("Zoom Out");
     }
 
     onUpdateGUI() {
-        
+
     }
 }
 
@@ -393,11 +445,13 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                uniform mat3 u_viewMatrix;
                 uniform mat3 u_projectionMatrix;
 
                 void main() {
-                    vec3 clipPosition = u_projectionMatrix * vec3(a_position, 1.0);
-                    gl_Position = vec4(clipPosition.xy,0.0,1.0);
+                    vec3 viewPosition = u_viewMatrix * vec3(a_position, 1.0);
+                    vec3 clipPosition = u_projectionMatrix * viewPosition;
+                    gl_Position = vec4(clipPosition.xy, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -421,6 +475,11 @@ class App {
             uniforms: { 
                 projectionMatrix: {
                     variable: "u_projectionMatrix",
+                    type: "mat3",
+                    location: null
+                },
+                viewMatrix: {
+                    variable: "u_viewMatrix",
                     type: "mat3",
                     location: null
                 },
@@ -501,12 +560,97 @@ class App {
         this.renderSystem.addMeshObject("grid",grid);
     }
 
+    createAxis() {
+        const axisRange = 10000;
+
+        const xAxis = new MeshObject({
+            renderOrder: 2,
+
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                    -x------0------+x
+                */
+                
+                -axisRange, 0,
+                axisRange,  0
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [1.0, 0.0, 0.0, 1.0] // RED
+            },
+
+            drawMode: "LINES",
+            drawType: "UNSIGNED_SHORT",
+            drawCount: 2
+        });
+
+        const yAxis = new MeshObject({
+            renderOrder: 2,
+
+            shader: this.renderSystem.getShader("basicShader"),
+
+            // CPU DATA
+            vertexData: new Float32Array([
+                /*
+                    +y
+                    |
+                    |
+                    0
+                    |
+                    |
+                    -y
+                */
+                
+                0, -axisRange,
+                0, axisRange,
+            ]),
+
+            vertexBufferLayout: [
+                {
+                    attribute: "position",
+                    size: 2,
+                    type: "FLOAT",
+                    normalized: false,
+                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
+                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
+                }
+            ],
+
+            uniforms: {
+                color: [0.0, 1.0, 0.0, 1.0] // GREEN
+            },
+
+            drawMode: "LINES",
+            drawType: "UNSIGNED_SHORT",
+            drawCount: 2
+        });
+
+        // Add to RenderSystem
+        this.renderSystem.addMeshObject("xAxis",xAxis);
+        this.renderSystem.addMeshObject("yAxis",yAxis);
+    }
+
     createBaseScene() {
         // Set clear Color (Sckorpio Cyan)
         this.renderSystem.setClearColor(0.32, 0.63, 0.67, 1.0);
 
         // Create BaseScene Meshes
         this.createGrid();
+        this.createAxis();
     }
 
     createScene() {

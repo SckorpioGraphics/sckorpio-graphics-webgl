@@ -1,8 +1,9 @@
 /* #############################################################
-Chapter 4c: Learning Topology — LINE_STRIP
+Chapter 4c: Dynamic Polygon Outline
 
 Topics:
-- Making Line Zig-Zag Connected
+- Learning Topology LINE_LOOP
+- Making a Polygon to Circle
 ###############################################################
 */
 
@@ -75,6 +76,7 @@ class MeshObject {
         // CPU Data
         this.vertexData = options.vertexData;
         this.indexData = options.indexData || null;
+        this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
 
         // GPU Data
@@ -94,7 +96,7 @@ class MeshObject {
         // Vertex Buffer
         this.vbo = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl.STATIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl[this.dataUsage]);
 
         // Vertex Array
         this.vao = gl.createVertexArray();
@@ -112,7 +114,7 @@ class MeshObject {
         if(this.indexData) {
             this.ibo = gl.createBuffer();
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl.STATIC_DRAW);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl[this.dataUsage]);
             // also set draw count to index counts
             this.drawCount = this.indexData.length;
         }
@@ -120,6 +122,19 @@ class MeshObject {
         // Draw Configuration
         this.drawMode = gl[this.drawMode];
         this.drawType = gl[this.drawType];
+    }
+
+    updateVertexData(gl, data) {
+        this.vertexData = data;
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    }
+
+    updateIndexData(gl, data) {
+        this.indexData = data;
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+        this.drawCount = this.indexData.length;
     }
 
     draw(gl) {
@@ -225,11 +240,67 @@ class RenderSystem {
 }
 
 // =============================================================
+// GUI
+// =============================================================
+class GUI {
+    constructor(options = {}) {
+        this.renderSystem = options.renderSystem;
+        this.gui = new lil.GUI();
+        this.state = {
+            centerX: 0.0,
+            centerY: 0.0,
+            radius: 0.5,
+            points: 6
+        };
+        this.createGUIFolder();
+        this.onUpdateGUI();
+    }
+
+    createGUIFolder() {
+        const polygonFolder = this.gui.addFolder("Polygon");
+
+        // Center
+        const centerFolder = polygonFolder.addFolder("Center");
+        centerFolder.add(this.state, "centerX", -1, 1).name("centerX").onChange(() => this.onUpdateGUI());
+        centerFolder.add(this.state, "centerY", -1, 1).name("centerY").onChange(() => this.onUpdateGUI());
+
+        // Dimension
+        const dimFolder = polygonFolder.addFolder("Dimensions");
+        dimFolder.add(this.state, "radius", 0, 1).name("radius").onChange(() => this.onUpdateGUI());
+        dimFolder.add(this.state, "points", 3, 20, 1).name("points").onChange(() => this.onUpdateGUI());
+    }
+
+    onUpdateGUI() {
+        const polygon = this.renderSystem.getMeshObject("polygon");
+
+        // Vertex and index data CPU side
+        const vertices = [];
+        const indices = [];
+
+        for(let i = 0; i < this.state.points; i++) {
+            const angle = (i / this.state.points) * (2 * Math.PI);
+            const x = this.state.centerX + Math.cos(angle) * this.state.radius;
+            const y = this.state.centerY + Math.sin(angle) * this.state.radius;
+            vertices.push(x);
+            vertices.push(y);
+            indices.push(i);
+        }
+
+        const vertexData = new Float32Array(vertices);
+        const indexData = new Uint16Array(indices);
+
+        polygon.updateVertexData(this.renderSystem.gl, vertexData);
+        polygon.updateIndexData(this.renderSystem.gl, indexData);
+    }
+}
+
+// =============================================================
 // APP
 // =============================================================
 class App {
     constructor() {
         this.renderSystem = null;
+        this.gui = null;
         this.init();
         this.play();
     }
@@ -240,6 +311,10 @@ class App {
         this.createBaseScene();
         this.createScene();
         this.renderSystem.init();
+
+        this.gui = new GUI({
+            renderSystem: this.renderSystem
+        });
 
     }
 
@@ -280,23 +355,24 @@ class App {
 
     createScene() {
         // Meshes
-        const linestrip = new MeshObject({
+        const polygon = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
+            // CPU DATA
             /*
-                v0       v2      v4
-                  \    /   \    /   \
-                    \ /     \  /     \
-                    v1       v3       v5
+                  #5---#4
+                /         \
+                #0         #3
+                \         /
+                  #1---#2
             */
-
             vertexData: new Float32Array([
-                -0.6,  0.2,     // v0
-                -0.4, -0.2,     // v1
-                -0.2,  0.2,     // v2
-                0.0, -0.2,      // v3
-                0.2,  0.2,      // v4
-                0.4, -0.2       // v5
+                -0.6,  0.0,  // v0
+                -0.3, -0.6,  // v1
+                0.3, -0.6,   // v2
+                0.6,  0.0,   // v3
+                0.3,  0.6,   // v4
+                -0.3,  0.6   // v5
             ]),
 
             indexData: new Uint16Array([
@@ -314,11 +390,11 @@ class App {
                 }
             ],
 
-            drawMode: "LINE_STRIP",
+            drawMode: "LINE_LOOP",
             drawType: "UNSIGNED_SHORT"
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("linestrip",linestrip);
+        this.renderSystem.addMeshObject("polygon",polygon);
     }
     
     play() {

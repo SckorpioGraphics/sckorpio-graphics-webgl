@@ -1,8 +1,12 @@
 /* #############################################################
-Chapter 2b: Creating a Basic Triangle — Abstracted Structure
-- Template for the abstracted series
+Chapter 2b: Creating a Rectangle Using Triangles
+
+Topics:
+- Rectangle using Triangles
+- drawArrays()
 ###############################################################
 */
+
 
 // =============================================================
 // SHADER
@@ -11,6 +15,7 @@ class Shader {
     constructor(options = {}) {
         this.vertexShaderSource = options.vertexShaderSource;
         this.fragmentShaderSource = options.fragmentShaderSource;
+
         this.program = null;
         this.attributes = options.attributes || {};
     }
@@ -41,29 +46,26 @@ class Shader {
     }
 
     init(gl) {
-        // vertex shader
         const vertexShader = this.createShader(gl, gl.VERTEX_SHADER, this.vertexShaderSource);
         if(!vertexShader) {
             return;
         }
-        // fragment shader
+
         const fragmentShader = this.createShader(gl, gl.FRAGMENT_SHADER, this.fragmentShaderSource);
         if(!fragmentShader) {
             gl.deleteShader(vertexShader);
             return;
         }
-        // shader program
+
         this.program = this.createProgram(gl, vertexShader, fragmentShader);
-        // delete shaders after program is generated
         gl.deleteShader(vertexShader);
         gl.deleteShader(fragmentShader);
-        // if program wasnt created
         if(!this.program) return;
-        
-        // save attribute locations
+
         for (const attribute of Object.values(this.attributes)) {
             attribute.location = gl.getAttribLocation(this.program, attribute.variable);
         }
+
     }
 }
 
@@ -81,6 +83,7 @@ class MeshObject {
         this.drawMode = options.drawMode || "TRIANGLES";
         this.drawCount = options.drawCount;
         this.drawOffset = options.drawOffset || 0;
+        this.indexType = options.indexType || "UNSIGNED_SHORT";
 
         // GPU Resources
         this.vao = null;
@@ -108,10 +111,10 @@ class MeshObject {
 
         // Draw Configuration
         this.drawMode = gl[this.drawMode];
+        this.indexType = gl[this.indexType];
     }
 
     draw(gl) {
-        // set shader
         gl.useProgram(this.shader.program);
         gl.bindVertexArray(this.vao);
         gl.drawArrays(this.drawMode, this.drawOffset, this.drawCount);
@@ -225,7 +228,6 @@ class App {
         this.createScene();
         this.renderSystem.init();
 
-        window.addEventListener("resize", () => this.play());
     }
 
     createShaders() {
@@ -265,21 +267,27 @@ class App {
 
     createScene() {
         // Meshes
-        const triangle = new MeshObject({
+        const rectangle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
             vertexData: new Float32Array([
-                //         v2
-                //         /\
-                //        /  \
-                //       /    \
-                //      /      \
-                //     /        \
-                //    v0--------v1
-                
-                -0.5, 0.0,
-                 0.0, 0.5,
-                 0.5, 0.0
+
+                /*
+                    v1--------v3
+                    | \        |
+                    |   \      |
+                    |     \    |
+                    |       \  |
+                    v0________v2
+                */
+
+                -0.5, 0.0,  // v0
+                -0.5, 0.5,  // v1
+                0.5, 0.0,  // v2
+
+                0.5, 0.0,  // v2
+                0.5, 0.5,  // v3
+                -0.5, 0.5   // v1
             ]),
 
             vertexBufferLayout: [
@@ -294,15 +302,16 @@ class App {
             ],
 
             drawMode: "TRIANGLES",
-            drawCount: 3
+            drawCount: 6
         });
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("triangle",triangle);
+        this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     
     play() {
         this.renderSystem.update();
         this.renderSystem.render();
+        requestAnimationFrame(() => this.play());
     }
 }
 

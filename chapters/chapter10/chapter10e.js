@@ -1,17 +1,16 @@
 /* #############################################################
-Chapter 10e: 2D World with Axis
+   Chapter 10e: 2D Camera — Keyboard Controls
 
-Topics:
-- Creating a grid in pixel space
-- Also adding X-Axis and Y-Axis
-- Observe axis not fully visible
-- Creating a rectangle in pixel space
-- Vertex data in pixel space
-- projectionMatrix as a uniform mat3
-- Pixel space -> clip space
-###############################################################
+   Topics:
+   - Camera position
+   - Camera zoom
+   - View matrix
+   - Keyboard input
+   - Discrete camera movement
+   - Key states
+   - GUI camera controls
+   #############################################################
 */
-
 
 // =============================================================
 // SHADER
@@ -124,22 +123,44 @@ class Shader {
 // CAMERA
 // =============================================================
 class Camera {
-    //camera pixel bounds
-    width = 0.0;
-    height = 0.0;
+    // Camera bounds
+    width = 0;
+    height = 0;
 
+    // Camera Position
+    positionX = -300;
+    positionY = -200;
+    // Camera Zoom
+    zoom = 1.0;
+    // Speed
+    panSpeed = 50;
+    zoomSpeed = 0.1;
+
+    // View Matrix
+    viewMatrix = mat3.create();
     // Projection matrix
     projectionMatrix = mat3.create();
 
     // FUNCTIONs
     update(gl) {
+        // Match the camera's viewing region
+        this.width = gl.canvas.width;
+        this.height = gl.canvas.height;
+        this.updateViewMatrix(gl);
+        this.updateProjectionMatrix(gl);
+    }
+    updateViewMatrix(gl) {
+        // create View matrix
+        const matrix = mat3.create();
+        mat3.fromTranslation(matrix, [-this.positionX, -this.positionY]);
+        mat3.scale(matrix, matrix, [this.zoom, this.zoom]);
+        this.viewMatrix = matrix;
+    }
+    updateProjectionMatrix(gl) {
         // Camera bounds
         this.width = gl.canvas.width;
         this.height = gl.canvas.height;
-        this.updateProjectionMatrix(gl);
-    }
 
-    updateProjectionMatrix(gl) {
         // Create projection matrix
         this.projectionMatrix = mat3.fromValues(
             2 / this.width,  0,                  0,
@@ -245,7 +266,8 @@ class RenderSystem {
         this.meshObjects = {};
         this.camera = new Camera();
         this.commonUniforms = {
-            projectionMatrix: null
+            projectionMatrix: null,
+            viewMatrix: null
         };
     }
 
@@ -326,6 +348,7 @@ class RenderSystem {
 
         // set common uniforms
         this.commonUniforms["projectionMatrix"] = this.camera.projectionMatrix;
+        this.commonUniforms["viewMatrix"] = this.camera.viewMatrix;
 
         // apply common uniforms to shaders
         for(const shader of Object.values(this.shaders)){
@@ -356,11 +379,76 @@ class GUI {
     }
 
     createGUIFolder() {
-        
+        const cameraFolder = this.gui.addFolder("Camera");
+
+        const cameraControls = {
+            up: () => {
+                this.renderSystem.camera.positionY += this.renderSystem.camera.panSpeed;
+            },
+            left: () => {
+                this.renderSystem.camera.positionX -= this.renderSystem.camera.panSpeed;
+            },
+            down: () => {
+                this.renderSystem.camera.positionY -= this.renderSystem.camera.panSpeed;
+            },
+            right: () => {
+                this.renderSystem.camera.positionX += this.renderSystem.camera.panSpeed;
+            },
+            zoomIn: () => {
+                this.renderSystem.camera.zoom += this.renderSystem.camera.zoomSpeed;
+            },
+            zoomOut: () => {
+                this.renderSystem.camera.zoom = Math.max(0.1, this.renderSystem.camera.zoom - this.renderSystem.camera.zoomSpeed);
+            }
+        };
+
+        cameraFolder.add(cameraControls, "up").name("↑ Up");
+        cameraFolder.add(cameraControls, "left").name("← Left");
+        cameraFolder.add(cameraControls, "down").name("↓ Down");
+        cameraFolder.add(cameraControls, "right").name("→ Right");
+        cameraFolder.add(cameraControls, "zoomIn").name("Zoom In");
+        cameraFolder.add(cameraControls, "zoomOut").name("Zoom Out");
     }
 
     onUpdateGUI() {
-        
+
+    }
+}
+
+class KeyControls {
+    constructor(options = {}) {
+        this.renderSystem = options.renderSystem;
+        this.state = {};
+        this.createKeyEvents();
+    }
+
+    createKeyEvents() {
+        window.addEventListener("keydown", event => {
+            switch(event.key) {
+                case "ArrowUp":
+                    this.renderSystem.camera.positionY += this.renderSystem.camera.panSpeed;
+                    break;
+                case "ArrowLeft":
+                    this.renderSystem.camera.positionX -= this.renderSystem.camera.panSpeed;
+                    break;
+                case "ArrowDown":
+                    this.renderSystem.camera.positionY -= this.renderSystem.camera.panSpeed;
+                    break;
+                case "ArrowRight":
+                    this.renderSystem.camera.positionX += this.renderSystem.camera.panSpeed;
+                    break;
+                case "+":
+                case "=":
+                    this.renderSystem.camera.zoom += this.renderSystem.camera.zoomSpeed;
+                    break;
+                case "-":
+                case "_":
+                    this.renderSystem.camera.zoom = Math.max(0.1, this.renderSystem.camera.zoom - this.renderSystem.camera.zoomSpeed);
+                    break;
+                default:
+                    return;
+            }
+        });
     }
 }
 
@@ -371,6 +459,7 @@ class App {
     constructor() {
         this.renderSystem = null;
         this.gui = null;
+        this.keyControls = null;
         this.init();
         this.play();
     }
@@ -386,6 +475,10 @@ class App {
             renderSystem: this.renderSystem
         });
 
+        this.keyControls = new KeyControls({
+            renderSystem: this.renderSystem
+        });
+
     }
 
     createShaders() {
@@ -393,11 +486,13 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                uniform mat3 u_viewMatrix;
                 uniform mat3 u_projectionMatrix;
 
                 void main() {
-                    vec3 clipPosition = u_projectionMatrix * vec3(a_position, 1.0);
-                    gl_Position = vec4(clipPosition.xy,0.0,1.0);
+                    vec3 viewPosition = u_viewMatrix * vec3(a_position, 1.0);
+                    vec3 clipPosition = u_projectionMatrix * viewPosition;
+                    gl_Position = vec4(clipPosition.xy, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -421,6 +516,11 @@ class App {
             uniforms: { 
                 projectionMatrix: {
                     variable: "u_projectionMatrix",
+                    type: "mat3",
+                    location: null
+                },
+                viewMatrix: {
+                    variable: "u_viewMatrix",
                     type: "mat3",
                     location: null
                 },
