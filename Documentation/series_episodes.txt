@@ -1,5 +1,5 @@
-WEBGL FUNDAMENTALS — EPISODE GUIDE
-==================================
+WEBGL GRAPHICS — EPISODE GUIDE
+==============================
 
 This guide covers the lessons in this repository, from Chapter 0 through
 Chapter 20. The animation, physics, and collision curriculum continues in the
@@ -7,130 +7,152 @@ Sckorpio Real-Time WebGL repository:
 https://github.com/SckorpioGraphics/sckorpio-real-time-webgl
 
 
+SERIES INTRODUCTION
+-------------------
+An unnumbered short video introducing the series, its goals, and the learning
+journey. The practical lessons begin with Chapter 0.
+
+
+CHAPTER 0 — FIRST WEBGL DRAW
+----------------------------
+0a - Create a WebGL 2 context and configure the canvas.
+0b - Write the vertex and fragment shaders.
+0c - Compile shaders and link a WebGL program.
+0d - Create a vertex buffer and upload vertex data.
+0e - Configure vertex attributes and a VAO.
+0f - Set the viewport, clear the canvas, and draw the first triangle.
+0g - Understand the basic flow of the WebGL rendering pipeline.
+
+
 PHASE 1 — WEBGL FOUNDATIONS
-"From the first draw to reusable scene objects"
-===============================================
+"From reusable rendering objects to a camera-based 2D world"
+=============================================================
 
-Chapter 0 — SERIES INTRODUCTION
--------------------------------
-0 - Introduces the series and its goals.
-
-Chapter 1 — FIRST WEBGL DRAW
-----------------------------
-1a - Create a WebGL 2 context, compile and link shaders, configure vertex data,
-     create a VAO, set the viewport, clear the canvas, and draw a triangle.
-
-Chapter 2 — THE LESSON TEMPLATE
--------------------------------
-2a - Introduce the series' object-centered code organization and the
+Chapter 1 — MESHOBJECT AND RENDERSYSTEM
+---------------------------------------
+1a - Introduce the series' object-centered architecture and the
      data-plus-behavior principle.
-2b - Build a basic triangle using the cleaner lesson structure.
+1b - Establish the responsibilities of MeshObject and RenderSystem.
+1c - Build a MeshObject that owns its geometry and drawing-related data.
+1d - Build a RenderSystem that initializes WebGL and coordinates rendering.
+1e - Render the first triangle through MeshObject and RenderSystem.
 
-Chapter 3 — GEOMETRY AND INDEXING
+Chapter 2 — GEOMETRY AND INDEXING
 ---------------------------------
-3a - Draw multiple triangles from one sequential vertex list.
-3b - Build a rectangle from triangles with drawArrays().
-3c - Reuse rectangle vertices with an index buffer and drawElements().
-3d - Build indexed triangle geometry for a letter F.
+2a - Draw multiple triangles from one sequential vertex list.
+2b - Build a rectangle from triangles with drawArrays().
+2c - Reuse rectangle vertices with an index buffer and drawElements().
+2d - Build indexed triangle geometry for a letter F.
 
-Chapter 4 — PRIMITIVE TOPOLOGIES
+Chapter 3 — PRIMITIVE TOPOLOGIES
 --------------------------------
-4a - Draw vertices as points with POINTS.
-4b - Draw separate line segments with LINES.
-4c - Connect vertices with LINE_STRIP.
-4d - Close a connected sequence with LINE_LOOP.
-4e - Draw a hexagon outline with LINE_LOOP.
-4f - Generate and draw a circle outline with LINE_LOOP.
-4g - Draw independent triangles with TRIANGLES.
-4h - Build connected triangles with TRIANGLE_STRIP.
-4i - Fill a hexagon using TRIANGLE_FAN.
-4j - Generate and fill a circle using TRIANGLE_FAN.
+3a - Draw vertices as points with POINTS.
+3b - Draw separate line segments with LINES.
+3c - Connect vertices with LINE_STRIP.
+3d - Close a connected sequence with LINE_LOOP.
+3e - Draw a hexagon outline with LINE_LOOP.
+3f - Generate and draw a circle outline with LINE_LOOP.
+3g - Draw independent triangles with TRIANGLES.
+3h - Build connected triangles with TRIANGLE_STRIP.
+3i - Fill a hexagon using TRIANGLE_FAN.
+3j - Generate and fill a circle using TRIANGLE_FAN.
 
-Chapter 5 — DYNAMIC GEOMETRY
+Chapter 4 — DYNAMIC GEOMETRY
 ----------------------------
-5a - Update triangle vertex data after creating its buffer.
-5b - Edit rectangle vertices interactively.
-5c - Generate and update a polygon outline.
-5d - Generate and update a filled polygon.
+4a - Update triangle vertex data after creating its buffer.
+4b - Edit rectangle vertices interactively.
+4c - Generate and update a polygon outline.
+4d - Generate and update a filled polygon.
 
-Chapter 6 — VERTEX DATA AND COLOR
+Chapter 5 — VERTEX DATA AND COLOR
 ---------------------------------
-6a - Use vertex values as color data and observe interpolation.
-6b - Store position and color in separate buffers.
-6c - Interleave position and color in one buffer.
-6d - Observe interpolated colors across a two-triangle rectangle.
-6e - Give the rectangle's triangles different vertex colors.
+5a - Use vertex values as color data and observe interpolation.
+5b - Store position and color in separate buffers.
+5c - Interleave position and color in one buffer.
+5d - Observe interpolated colors across a two-triangle rectangle.
+5e - Give the rectangle's triangles different vertex colors.
 
-Chapter 7 — UNIFORMS
+Chapter 6 — UNIFORMS
 --------------------
-7a - Pass a float uniform to control brightness.
-7b - Pass color channels as separate float uniforms.
-7c - Pass color as a vector uniform.
-7d - Combine vertex color with a uniform color.
-7e - Demonstrate uniform types and their upload methods.
+6a - Pass a float uniform to control brightness.
+6b - Pass color channels as separate float uniforms.
+6c - Pass color as a vector uniform.
+6d - Combine vertex color with a uniform color.
+6e - Demonstrate uniform types and their upload methods.
 
-Chapter 8 — MULTIPLE OBJECTS
+Chapter 7 — MULTIPLE OBJECTS
 ----------------------------
-8a - Draw a triangle and rectangle as separate objects with one shader.
-8b - Organize drawing behavior on the objects themselves.
-8c - Draw objects using different primitive topologies.
-8d - Combine different objects, shaders, and color sources.
-8e - Draw a grid and triangle with separate buffers and draw calls.
+7a - Draw a triangle and rectangle as separate objects with one shader.
+7b - Organize drawing behavior on the objects themselves.
+7c - Draw objects using different primitive topologies.
+7d - Combine different objects, shaders, and color sources.
+7e - Draw a grid and triangle with separate buffers and draw calls.
 
 
-PHASE 2 — 2D COORDINATES AND TRANSFORMATIONS
-"From clip space to a camera-based 2D world"
-============================================
-
-Chapter 9 — 2D SPACE AND CAMERA
--------------------------------
-9a - Define geometry in pixel coordinates and map it to clip space.
-9b - Introduce camera bounds and clip-space bounds.
-9c - Invert the Y axis for pixel-space coordinates.
-9d - Adjust camera and clip bounds to control the visible region.
-9e - Map camera bounds to clip space with a camera object.
-
-Chapter 10 — PROJECTION MATRIX
-------------------------------
-10a - Build a projection matrix in the shader.
-10b - Build the projection matrix in JavaScript and pass it as a mat3 uniform.
-10c - Render multiple pixel-space rectangles using the projection.
-10d - Build a grid and axes using the projection matrix.
-10e - Combine the grid, axes, and rectangle in the projected 2D world.
-
-Chapter 11 — VIEW AND CAMERA CONTROL
+Chapter 8 — 2D SPACE AND COORDINATES
 ------------------------------------
-11a - Establish a 2D world with a grid and multiple objects.
-11b - Represent camera state as data.
-11c - Add camera zoom.
-11d - Apply a view matrix for camera movement.
-11e - Control the camera with keyboard input.
-11f - Support continuous movement by tracking held-key state.
+8a - Define geometry in pixel coordinates and map it to clip space.
+8b - Introduce camera bounds and clip-space bounds.
+8c - Invert the Y axis for pixel-space coordinates.
+8d - Adjust camera and clip bounds to control the visible region.
+8e - Map camera bounds to clip space with a camera object.
 
-Chapter 12 — TRANSLATION
-------------------------
-12a - Translate an object by updating its geometry.
-12b - Continue object translation with dynamic geometry.
-12c - Pass translation values to the shader as uniforms.
-12d - Represent the translation with a matrix.
+Chapter 9 — PROJECTION MATRIX
+-----------------------------
+9a - Build a projection matrix in the shader.
+9b - Build the projection matrix in JavaScript and pass it as a mat3 uniform.
+9c - Render multiple pixel-space rectangles using the projection.
+9d - Build a grid and axes using the projection matrix.
+9e - Combine the grid, axes, and rectangle in the projected 2D world.
 
-Chapter 13 — ROTATION
+Chapter 10 — VIEW AND CAMERA CONTROL
+------------------------------------
+10a - Establish a 2D world with a grid and multiple objects.
+10b - Represent camera state as data.
+10c - Add camera zoom.
+10d - Apply a view matrix for camera movement.
+10e - Control the camera with keyboard input.
+10f - Support continuous movement by tracking held-key state.
+
+
+PHASE 2 — TRANSFORMATIONS
+"Give objects position, orientation, and scale in the world"
+============================================================
+
+Chapter 11 — TRANSLATION AND TRANSFORM CLASS
+--------------------------------------------
+11a - Translate an object by updating its geometry.
+11b - Continue object translation with dynamic geometry.
+11c - Pass translation values to the shader as uniforms.
+11d - Represent translation with a matrix.
+11e - Introduce the reusable Transform class and store translation as
+      transform state rather than modifying the original geometry.
+
+Chapter 12 — ROTATION
 ---------------------
-13a - Rotate an object with sine and cosine.
-13b - Represent rotation with a matrix.
-13c - Explore transformation order.
-13d - Rotate around a selected pivot.
+12a - Rotate an object with sine and cosine.
+12b - Represent rotation with a matrix.
+12c - Store and apply rotation through the Transform class.
 
-Chapter 14 — SCALE
+Chapter 13 — SCALE
 ------------------
-14a - Apply scale directly to an object's geometry.
-14b - Represent uniform and non-uniform scaling with a scale matrix.
+13a - Apply scale directly to an object's geometry.
+13b - Represent uniform and non-uniform scaling with a scale matrix.
+13c - Store and apply scale through the Transform class.
+
+Chapter 14 — TRANSFORMATION ORDER
+---------------------------------
+14a - Explore how the order of translation, rotation, and scale changes
+      the resulting transformation.
+14b - Compare different transformation orders.
+14c - Rotate around a selected pivot.
+14d - Understand the role of local and world space when applying transforms.
 
 Chapter 15 — MODEL MATRIX
 -------------------------
-15a - Combine translation, rotation, and scale in a model matrix.
+15a - Combine translation, rotation, and scale into a model matrix.
 15b - Pass a model matrix to the shader as a uniform.
-15c - Apply independent model matrices to objects.
+15c - Apply independent model matrices to different objects.
 15d - Compose per-object model matrices with view and projection transforms.
 
 
@@ -176,11 +198,13 @@ Chapter 20 — ALPHA AND BLENDING
 20g - Enable blending for transparent textures.
 20h - Finish with transparent Sckorpio mascot and title textures.
 
+
 SUPPLEMENTAL EXPERIMENTS
 ------------------------
 `chapters/chapterExtra/chapterExtra1.js` explores an animated line and render
 loop. `chapters/chapterExtra/chapterExtra2.js` renders random pixel-space
 rectangles.
+
 
 RUNNING
 -------
