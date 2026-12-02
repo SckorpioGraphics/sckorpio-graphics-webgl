@@ -286,7 +286,7 @@ class RenderSystem {
         gl.clear(gl.COLOR_BUFFER_BIT);
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
-            mesh.uniforms.resolution = [gl.canvas.width,gl.canvas.height];
+            meshObject.uniforms.resolution = [gl.canvas.width,gl.canvas.height];
             meshObject.draw(gl);
         }  
     }
