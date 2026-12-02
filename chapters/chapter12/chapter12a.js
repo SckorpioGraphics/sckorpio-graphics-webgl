@@ -1,11 +1,11 @@
 /* #############################################################
-   Chapter 12a: 2D Transformations — Translation
+   Chapter 12a: 2D Transformations — Rotation with Sine and Cosine
 
    Topics:
-   - Translating a rectangle
+   - Rotating a letterF around the origin
    - GUI camera controls
-   - Using Dynamic Buffer geometry
-   - Object translation
+   - Using Rotation with sin() and cos()
+   - Object rotation
    #############################################################
 */
 
@@ -186,6 +186,16 @@ class Camera {
 }
 
 // =============================================================
+// TRANSFORM
+// =============================================================
+class Transform {
+    constructor(options = {}) {
+        this.translation = options.translation ?? [0, 0];
+        this.rotation = options.rotation ?? 0;
+    }
+}
+
+// =============================================================
 // MESH
 // =============================================================
 class MeshObject {
@@ -195,6 +205,11 @@ class MeshObject {
         this.indexData = options.indexData || null;
         this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
+
+        // Transforms
+        this.transform = new Transform(options.transform);
+
+        // Uniforms
         this.uniforms = options.uniforms || {};
 
         // GPU Data
@@ -251,6 +266,11 @@ class MeshObject {
     setupShader(gl) {
         gl.useProgram(this.shader.program);
 
+        // Transforms
+        this.shader.setUniform(gl, "translation", this.transform.translation);
+        this.shader.setUniform(gl, "rotation", this.transform.rotation);
+
+        // Other uniforms
         for (const [key, value] of Object.entries(this.uniforms)) {
             this.shader.setUniform(gl, key, value);
         }
@@ -388,38 +408,24 @@ class GUI {
     constructor(options = {}) {
         this.renderSystem = options.renderSystem;
         this.gui = new lil.GUI();
-        this.state = {
-            translationX: 0,
-            translationY: 0
-        };
+        this.state = {};
         this.createGUIFolder();
         this.onUpdateGUI();
     }
 
     createGUIFolder() {
-        const rectangleFolder = this.gui.addFolder("Rectangle");
+        const letterF = this.renderSystem.getMeshObject("letterF");
+        const letterFFolder = this.gui.addFolder("LetterF");
 
         // Transform
-        const transformFolder = rectangleFolder.addFolder("Transform");
-        transformFolder.add(this.state, "translationX", -1000, 1000).name("translationX").onChange(() => this.onUpdateGUI());
-        transformFolder.add(this.state, "translationY", -1000, 1000).name("translationY").onChange(() => this.onUpdateGUI());
+        const transformFolder = letterFFolder.addFolder("Transform");
+        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform.translation, 1, -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform, "rotation", 0, 360).name("rotation");
     }
 
     onUpdateGUI() {
-        const rectangle = this.renderSystem.getMeshObject("rectangle");
-
-        const tx = this.state.translationX;
-        const ty = this.state.translationY;
-
-        const vertexData = new Float32Array([
-            200 + tx, 100 + ty,
-            600 + tx, 100 + ty,
-            600 + tx, 300 + ty,
-            200 + tx, 300 + ty
-        ]);
-
-        rectangle.updateVertexData(this.renderSystem.gl, vertexData);
-        this.renderSystem.render();
+        
     }
 }
 
@@ -517,12 +523,31 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+
                 uniform mat3 u_viewMatrix;
                 uniform mat3 u_projectionMatrix;
+                uniform vec2 u_translation;
+                uniform float u_rotation;
 
                 void main() {
-                    vec3 viewPosition = u_viewMatrix * vec3(a_position, 1.0);
+                    vec3 localPosition = vec3(a_position, 1.0);
+
+                    float c = cos(radians(u_rotation));
+                    float s = sin(radians(u_rotation));
+                    float rotatedX = localPosition.x * c - localPosition.y * s;
+                    float rotatedY = localPosition.x * s + localPosition.y * c;
+                    vec3 rotatedPosition = vec3(rotatedX, rotatedY, 1.0);
+
+                    mat3 translationMatrix = mat3(
+                        1.0,                0.0,                0.0,
+                        0.0,                1.0,                0.0,
+                        u_translation.x,    u_translation.y,    1.0
+                    );
+
+                    vec3 worldPosition = translationMatrix * rotatedPosition;
+                    vec3 viewPosition = u_viewMatrix * worldPosition;
                     vec3 clipPosition = u_projectionMatrix * viewPosition;
+
                     gl_Position = vec4(clipPosition.xy, 0.0, 1.0);
                 }
             `,
@@ -553,6 +578,16 @@ class App {
                 viewMatrix: {
                     variable: "u_viewMatrix",
                     type: "mat3",
+                    location: null
+                },
+                translation: {
+                    variable: "u_translation",
+                    type: "vec2",
+                    location: null
+                },
+                rotation: {
+                    variable: "u_rotation",
+                    type: "float",
                     location: null
                 },
                 color: {
@@ -727,32 +762,59 @@ class App {
 
     createScene() {
         // Meshes
-        const rectangle = new MeshObject({
+        const letterF = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
+
+            /*
+                v2-------v3--------v4
+                |\       |\         |
+                |\       |   \      |
+                | \      |      \   |
+                |  \     v6________v5
+                |   \    |
+                |    \   v7_____v8
+                |     \  |  \    |
+                |      \ |    \  |
+                |       \v10____v9
+                |        |
+                |        |
+                v0_______v1
+            */
 
             // CPU DATA
             vertexData: new Float32Array([
-                /*
-                    v3--------v2
-                    | \        |
-                    |   \      |
-                    |     \    |
-                    |       \  |
-                    v0________v1
-                */
-                
-                200, 100,
-                600, 100,
-                600, 300,
-                200, 300
+                -100, -100,
+                -60 , -100,
+                -100,  100,
+                -60 ,  100,
+
+                // Top bar
+                40  ,  100,
+                40  ,   60,
+                -60 ,   60,
+
+                // Middle bar
+                -60 ,  20,
+                0   ,  20,
+                0   , -20,
+                -60 , -20
             ]),
 
             indexData: new Uint16Array([
+                // LEFT COLUMN
                 0, 1, 2,
-                0, 2, 3
+                2, 1, 3,
+
+                // TOP BAR
+                3, 6, 5,
+                3, 5, 4,
+
+                // MIDDLE BAR
+                7, 10, 9,
+                7, 9, 8
             ]),
 
-            dataUsage: "STATIC_DRAW",
+            dataUsage: "DYNAMIC_DRAW",
 
             vertexBufferLayout: [
                 {
@@ -765,8 +827,15 @@ class App {
                 }
             ],
 
+            transform: {
+                translation: [300, 200],
+                rotation: 30,
+            },
+
             uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+                color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
+                translationX: 0,
+                translationY: 0
             },
 
             drawMode: "TRIANGLES",
@@ -774,7 +843,7 @@ class App {
         });
 
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("rectangle",rectangle);
+        this.renderSystem.addMeshObject("letterF",letterF);
     }
     
     play() {

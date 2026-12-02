@@ -1,11 +1,11 @@
 /* #############################################################
-   Chapter 12b: 2D Transformations
+   Chapter 12b: 2D Transformations — Rotation Matrix
 
    Topics:
-   - Translating a letterF
+   - Rotating a letterF around the origin
    - GUI camera controls
-   - Using Dynamic Buffer geometry
-   - Object translation
+   - Using Rotation Matrix
+   - Object rotation
    #############################################################
 */
 
@@ -187,6 +187,16 @@ class Camera {
 }
 
 // =============================================================
+// TRANSFORM
+// =============================================================
+class Transform {
+    constructor(options = {}) {
+        this.translation = options.translation ?? [0, 0];
+        this.rotation = options.rotation ?? 0;
+    }
+}
+
+// =============================================================
 // MESH
 // =============================================================
 class MeshObject {
@@ -196,6 +206,11 @@ class MeshObject {
         this.indexData = options.indexData || null;
         this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
+
+        // Transforms
+        this.transform = new Transform(options.transform);
+
+        // Uniforms
         this.uniforms = options.uniforms || {};
 
         // GPU Data
@@ -252,6 +267,11 @@ class MeshObject {
     setupShader(gl) {
         gl.useProgram(this.shader.program);
 
+        // Transforms
+        this.shader.setUniform(gl, "translation", this.transform.translation);
+        this.shader.setUniform(gl, "rotation", this.transform.rotation);
+
+        // Other uniforms
         for (const [key, value] of Object.entries(this.uniforms)) {
             this.shader.setUniform(gl, key, value);
         }
@@ -389,50 +409,24 @@ class GUI {
     constructor(options = {}) {
         this.renderSystem = options.renderSystem;
         this.gui = new lil.GUI();
-        this.state = {
-            translationX: 300,
-            translationY: 200
-        };
+        this.state = {};
         this.createGUIFolder();
         this.onUpdateGUI();
     }
 
     createGUIFolder() {
+        const letterF = this.renderSystem.getMeshObject("letterF");
         const letterFFolder = this.gui.addFolder("LetterF");
 
         // Transform
         const transformFolder = letterFFolder.addFolder("Transform");
-        transformFolder.add(this.state, "translationX", -1000, 1000).name("translationX").onChange(() => this.onUpdateGUI());
-        transformFolder.add(this.state, "translationY", -1000, 1000).name("translationY").onChange(() => this.onUpdateGUI());
+        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform.translation, 1, -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform, "rotation", 0, 360).name("rotation");
     }
 
     onUpdateGUI() {
-        const letterF = this.renderSystem.getMeshObject("letterF");
-
-        const tx = this.state.translationX;
-        const ty = this.state.translationY;
-
-        const vertexData = new Float32Array([
-            // Left column
-            -100 + tx  , -100 + ty,
-            -60  + tx  , -100 + ty,
-            -100 + tx  ,  100 + ty,
-            -60  + tx  ,  100 + ty,
-
-            // Top bar
-            40   + tx  ,  100 + ty,
-            40   + tx  ,   60 + ty,
-            -100 + tx  ,   60 + ty,
-
-            // Middle bar
-            -100 + tx  ,   20 + ty,
-            0    + tx  ,   20 + ty,
-            0    + tx  ,  -20 + ty,
-            -100 + tx  ,  -20 + ty
-        ]);
-
-        letterF.updateVertexData(this.renderSystem.gl, vertexData);
-        this.renderSystem.render();
+        
     }
 }
 
@@ -530,12 +524,31 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+
                 uniform mat3 u_viewMatrix;
                 uniform mat3 u_projectionMatrix;
+                uniform vec2 u_translation;
+                uniform float u_rotation;
 
                 void main() {
-                    vec3 viewPosition = u_viewMatrix * vec3(a_position, 1.0);
+                    vec3 localPosition = vec3(a_position, 1.0);
+
+                    mat3 rotationMatrix = mat3(
+                        cos(radians(u_rotation)),       sin(radians(u_rotation)),   0.0,
+                        -sin(radians(u_rotation)),      cos(radians(u_rotation)),   0.0,
+                        0.0,                            0.0                     ,   1.0
+                    );
+
+                    mat3 translationMatrix = mat3(
+                        1.0,                0.0,                0.0,
+                        0.0,                1.0,                0.0,
+                        u_translation.x,    u_translation.y,    1.0
+                    );
+
+                    vec3 worldPosition = translationMatrix * rotationMatrix * localPosition;
+                    vec3 viewPosition = u_viewMatrix * worldPosition;
                     vec3 clipPosition = u_projectionMatrix * viewPosition;
+
                     gl_Position = vec4(clipPosition.xy, 0.0, 1.0);
                 }
             `,
@@ -566,6 +579,16 @@ class App {
                 viewMatrix: {
                     variable: "u_viewMatrix",
                     type: "mat3",
+                    location: null
+                },
+                translation: {
+                    variable: "u_translation",
+                    type: "vec2",
+                    location: null
+                },
+                rotation: {
+                    variable: "u_rotation",
+                    type: "float",
                     location: null
                 },
                 color: {
@@ -805,8 +828,15 @@ class App {
                 }
             ],
 
+            transform: {
+                translation: [300, 200],
+                rotation: 30,
+            },
+
             uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+                color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
+                translationX: 0,
+                translationY: 0
             },
 
             drawMode: "TRIANGLES",

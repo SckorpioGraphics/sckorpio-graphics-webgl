@@ -1,13 +1,14 @@
 /* #############################################################
-   Chapter 13a: 2D Transformations — Rotation with Sine and Cosine
+   Chapter 14a: 2D Transformations — Scale
 
    Topics:
-   - Rotating a letterF around the origin
+   - Uniform scaling of a letterF
    - GUI camera controls
-   - Using Rotation with sin() and cos()
-   - Object rotation
+   - Using scale directly
+   - Object scaling
    #############################################################
 */
+
 
 // =============================================================
 // SHADER
@@ -192,6 +193,7 @@ class Transform {
     constructor(options = {}) {
         this.translation = options.translation ?? [0, 0];
         this.rotation = options.rotation ?? 0;
+        this.scale = options.scale ?? 1.0;
     }
 }
 
@@ -269,6 +271,7 @@ class MeshObject {
         // Transforms
         this.shader.setUniform(gl, "translation", this.transform.translation);
         this.shader.setUniform(gl, "rotation", this.transform.rotation);
+        this.shader.setUniform(gl, "scale", this.transform.scale);
 
         // Other uniforms
         for (const [key, value] of Object.entries(this.uniforms)) {
@@ -422,6 +425,7 @@ class GUI {
         transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
         transformFolder.add(letterF.transform.translation, 1, -1000, 1000).name("translationX");
         transformFolder.add(letterF.transform, "rotation", 0, 360).name("rotation");
+        transformFolder.add(letterF.transform, "scale", -5, 5).name("scale");
     }
 
     onUpdateGUI() {
@@ -528,15 +532,19 @@ class App {
                 uniform mat3 u_projectionMatrix;
                 uniform vec2 u_translation;
                 uniform float u_rotation;
+                uniform float u_scale;
 
                 void main() {
-                    vec3 localPosition = vec3(a_position, 1.0);
+                    float scaleX = a_position.x * u_scale;
+                    float scaleY = a_position.y * u_scale;
 
-                    float c = cos(radians(u_rotation));
-                    float s = sin(radians(u_rotation));
-                    float rotatedX = localPosition.x * c - localPosition.y * s;
-                    float rotatedY = localPosition.x * s + localPosition.y * c;
-                    vec3 rotatedPosition = vec3(rotatedX, rotatedY, 1.0);
+                    vec3 localPosition = vec3(scaleX, scaleY, 1.0);
+
+                    mat3 rotationMatrix = mat3(
+                        cos(radians(u_rotation)),       sin(radians(u_rotation)),   0.0,
+                        -sin(radians(u_rotation)),      cos(radians(u_rotation)),   0.0,
+                        0.0,                            0.0                     ,   1.0
+                    );
 
                     mat3 translationMatrix = mat3(
                         1.0,                0.0,                0.0,
@@ -544,7 +552,7 @@ class App {
                         u_translation.x,    u_translation.y,    1.0
                     );
 
-                    vec3 worldPosition = translationMatrix * rotatedPosition;
+                    vec3 worldPosition = translationMatrix * rotationMatrix * localPosition;
                     vec3 viewPosition = u_viewMatrix * worldPosition;
                     vec3 clipPosition = u_projectionMatrix * viewPosition;
 
@@ -587,6 +595,11 @@ class App {
                 },
                 rotation: {
                     variable: "u_rotation",
+                    type: "float",
+                    location: null
+                },
+                scale: {
+                    variable: "u_scale",
                     type: "float",
                     location: null
                 },
@@ -830,6 +843,7 @@ class App {
             transform: {
                 translation: [300, 200],
                 rotation: 30,
+                scale: 0.6
             },
 
             uniforms: {

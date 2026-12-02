@@ -1,15 +1,13 @@
 /* #############################################################
-Chapter 11a: 2D World
+   Chapter 11a: 2D Transformations — Translation
 
-Topics:
-- Creating a grid in pixel space
-- Also adding X-Axis and Y-Axis
-- Creating a rectangle in pixel space
-- Vertex data in pixel space
-- projectionMatrix as a uniform mat3
-- Pixel space -> clip space
-- Multiple objects in pixel space
-###############################################################*/
+   Topics:
+   - Translating a rectangle
+   - GUI camera controls
+   - Using Dynamic Buffer geometry
+   - Object translation
+   #############################################################
+*/
 
 // =============================================================
 // SHADER
@@ -122,22 +120,62 @@ class Shader {
 // CAMERA
 // =============================================================
 class Camera {
-    //camera pixel bounds
-    width = 0.0;
-    height = 0.0;
+    // Camera bounds
+    width = 0;
+    height = 0;
 
+    // Camera Position
+    positionX = -300;
+    positionY = -200;
+    // Camera Zoom
+    zoom = 1.0;
+    // Speed
+    panSpeed = 10;
+    zoomSpeed = 0.1;
+
+    // Control state
+    state = {
+        panUp: false,
+        panDown: false,
+        panLeft: false,
+        panRight: false,
+        zoomIn: false,
+        zoomOut: false
+    };
+
+    // View Matrix
+    viewMatrix = mat3.create();
     // Projection matrix
     projectionMatrix = mat3.create();
 
     // FUNCTIONs
     update(gl) {
+        // Match the camera's viewing region
+        this.width = gl.canvas.width;
+        this.height = gl.canvas.height;
+        // Update according to camers states
+        if(this.state.panUp) this.positionY += this.panSpeed;
+        if(this.state.panDown) this.positionY -= this.panSpeed;
+        if(this.state.panLeft) this.positionX -= this.panSpeed;
+        if(this.state.panRight) this.positionX += this.panSpeed;
+        if(this.state.zoomIn) this.zoom += this.zoomSpeed;
+        if(this.state.zoomOut) this.zoom = Math.max(0.1, this.zoom - this.zoomSpeed);
+        // update camera matrices
+        this.updateViewMatrix(gl);
+        this.updateProjectionMatrix(gl);
+    }
+    updateViewMatrix(gl) {
+        // create View matrix
+        const matrix = mat3.create();
+        mat3.fromTranslation(matrix, [-this.positionX, -this.positionY]);
+        mat3.scale(matrix, matrix, [this.zoom, this.zoom]);
+        this.viewMatrix = matrix;
+    }
+    updateProjectionMatrix(gl) {
         // Camera bounds
         this.width = gl.canvas.width;
         this.height = gl.canvas.height;
-        this.updateProjectionMatrix(gl);
-    }
 
-    updateProjectionMatrix(gl) {
         // Create projection matrix
         this.projectionMatrix = mat3.fromValues(
             2 / this.width,  0,                  0,
@@ -243,7 +281,8 @@ class RenderSystem {
         this.meshObjects = {};
         this.camera = new Camera();
         this.commonUniforms = {
-            projectionMatrix: null
+            projectionMatrix: null,
+            viewMatrix: null
         };
     }
 
@@ -324,6 +363,7 @@ class RenderSystem {
 
         // set common uniforms
         this.commonUniforms["projectionMatrix"] = this.camera.projectionMatrix;
+        this.commonUniforms["viewMatrix"] = this.camera.viewMatrix;
 
         // apply common uniforms to shaders
         for(const shader of Object.values(this.shaders)){
@@ -348,17 +388,99 @@ class GUI {
     constructor(options = {}) {
         this.renderSystem = options.renderSystem;
         this.gui = new lil.GUI();
-        this.state = {};
+        this.state = {
+            translationX: 0,
+            translationY: 0
+        };
         this.createGUIFolder();
         this.onUpdateGUI();
     }
 
     createGUIFolder() {
-        
+        const rectangleFolder = this.gui.addFolder("Rectangle");
+
+        // Transform
+        const transformFolder = rectangleFolder.addFolder("Transform");
+        transformFolder.add(this.state, "translationX", -1000, 1000).name("translationX").onChange(() => this.onUpdateGUI());
+        transformFolder.add(this.state, "translationY", -1000, 1000).name("translationY").onChange(() => this.onUpdateGUI());
     }
 
     onUpdateGUI() {
-        
+        const rectangle = this.renderSystem.getMeshObject("rectangle");
+
+        const tx = this.state.translationX;
+        const ty = this.state.translationY;
+
+        const vertexData = new Float32Array([
+            200 + tx, 100 + ty,
+            600 + tx, 100 + ty,
+            600 + tx, 300 + ty,
+            200 + tx, 300 + ty
+        ]);
+
+        rectangle.updateVertexData(this.renderSystem.gl, vertexData);
+        this.renderSystem.render();
+    }
+}
+
+class KeyControls {
+    constructor(options = {}) {
+        this.renderSystem = options.renderSystem;
+        this.createKeyEvents();
+    }
+
+    createKeyEvents() {
+        window.addEventListener("keydown", event => {
+            switch(event.key) {
+                case "ArrowUp":
+                    this.renderSystem.camera.state.panUp = true;
+                    break;
+                case "ArrowLeft":
+                    this.renderSystem.camera.state.panLeft = true;
+                    break;
+                case "ArrowDown":
+                    this.renderSystem.camera.state.panDown = true;
+                    break;
+                case "ArrowRight":
+                    this.renderSystem.camera.state.panRight = true;
+                    break;
+                case "+":
+                case "=":
+                    this.renderSystem.camera.state.zoomIn = true;
+                    break;
+                case "-":
+                case "_":
+                    this.renderSystem.camera.state.zoomOut = true;
+                    break;
+                default:
+            }
+        });
+
+        window.addEventListener("keyup", event => {
+            switch(event.key) {
+                case "ArrowUp":
+                    this.renderSystem.camera.state.panUp = false;
+                    break;
+                case "ArrowLeft":
+                    this.renderSystem.camera.state.panLeft = false;
+                    break;
+                case "ArrowDown":
+                    this.renderSystem.camera.state.panDown = false;
+                    break;
+                case "ArrowRight":
+                    this.renderSystem.camera.state.panRight = false;
+                    break;
+                case "+":
+                case "=":
+                    this.renderSystem.camera.state.zoomIn = false;
+                    break;
+                case "-":
+                case "_":
+                    this.renderSystem.camera.state.zoomOut = false;
+                    break;
+                default:
+            }
+        });
     }
 }
 
@@ -369,6 +491,7 @@ class App {
     constructor() {
         this.renderSystem = null;
         this.gui = null;
+        this.keyControls = null;
         this.init();
         this.play();
     }
@@ -384,6 +507,9 @@ class App {
             renderSystem: this.renderSystem
         });
 
+        this.keyControls = new KeyControls({
+            renderSystem: this.renderSystem
+        });
     }
 
     createShaders() {
@@ -391,19 +517,13 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+                uniform mat3 u_viewMatrix;
                 uniform mat3 u_projectionMatrix;
 
                 void main() {
-                    // WORLD -> CAMERA
-                    vec2 cameraPosition = vec2(-300.0, -200.0); // Hardcoded camera position.
-                    vec2 viewPosition = a_position - cameraPosition;
-
-                    // CAMERA -> CLIP
-                    // Apply pixel space -> clip space matrix
-                    vec3 clipPostion = u_projectionMatrix * vec3(viewPosition, 1.0);
-
-                    // Convert to clip-space position
-                    gl_Position = vec4(clipPostion.xy, 0.0, 1.0);
+                    vec3 viewPosition = u_viewMatrix * vec3(a_position, 1.0);
+                    vec3 clipPosition = u_projectionMatrix * viewPosition;
+                    gl_Position = vec4(clipPosition.xy, 0.0, 1.0);
                 }
             `,
             fragmentShaderSource: `#version 300 es
@@ -427,6 +547,11 @@ class App {
             uniforms: { 
                 projectionMatrix: {
                     variable: "u_projectionMatrix",
+                    type: "mat3",
+                    location: null
+                },
+                viewMatrix: {
+                    variable: "u_viewMatrix",
                     type: "mat3",
                     location: null
                 },
@@ -602,47 +727,6 @@ class App {
 
     createScene() {
         // Meshes
-        const triangle = new MeshObject({
-            shader: this.renderSystem.getShader("basicShader"),
-
-            // CPU DATA
-            vertexData: new Float32Array([
-                /*
-                        v2
-                        /\
-                       /  \
-                      /    \
-                    v0------v1
-                */
-                
-                200, 200,
-                400, 200,
-                300, 400
-            ]),
-
-            indexData: new Uint16Array([
-                0, 1, 2
-            ]),
-
-            vertexBufferLayout: [
-                {
-                    attribute: "position",
-                    size: 2,
-                    type: "FLOAT",
-                    normalized: false,
-                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
-                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
-                }
-            ],
-
-            uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
-            },
-
-            drawMode: "TRIANGLES",
-            drawType: "UNSIGNED_SHORT"
-        });
-
         const rectangle = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
 
@@ -657,16 +741,18 @@ class App {
                     v0________v1
                 */
                 
-                500, 100,
-                900, 100,
-                900, 300,
-                500, 300
+                200, 100,
+                600, 100,
+                600, 300,
+                200, 300
             ]),
 
             indexData: new Uint16Array([
                 0, 1, 2,
                 0, 2, 3
             ]),
+
+            dataUsage: "STATIC_DRAW",
 
             vertexBufferLayout: [
                 {
@@ -688,7 +774,6 @@ class App {
         });
 
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("triangle",triangle);
         this.renderSystem.addMeshObject("rectangle",rectangle);
     }
     

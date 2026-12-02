@@ -1,14 +1,12 @@
 /* #############################################################
-   Chapter 11d: 2D Camera — View Matrix
+   Chapter 11d: 2D Transformations — Translation Matrix in shader
 
    Topics:
-   - Camera position
-   - Camera zoom
-   - View matrix
-   - Uniform mat3
-   - Camera transformation
-   - World space -> camera space
-   - Matrix abstraction
+   - Translating a letterF
+   - GUI camera controls
+   - Using translate X,Y Uniform in Shader
+   - Converting it to a translation Matrix
+   - Object translation
    #############################################################
 */
 
@@ -134,8 +132,18 @@ class Camera {
     // Camera Zoom
     zoom = 1.0;
     // Speed
-    panSpeed = 50;
+    panSpeed = 10;
     zoomSpeed = 0.1;
+
+    // Control state
+    state = {
+        panUp: false,
+        panDown: false,
+        panLeft: false,
+        panRight: false,
+        zoomIn: false,
+        zoomOut: false
+    };
 
     // View Matrix
     viewMatrix = mat3.create();
@@ -147,6 +155,14 @@ class Camera {
         // Match the camera's viewing region
         this.width = gl.canvas.width;
         this.height = gl.canvas.height;
+        // Update according to camers states
+        if(this.state.panUp) this.positionY += this.panSpeed;
+        if(this.state.panDown) this.positionY -= this.panSpeed;
+        if(this.state.panLeft) this.positionX -= this.panSpeed;
+        if(this.state.panRight) this.positionX += this.panSpeed;
+        if(this.state.zoomIn) this.zoom += this.zoomSpeed;
+        if(this.state.zoomOut) this.zoom = Math.max(0.1, this.zoom - this.zoomSpeed);
+        // update camera matrices
         this.updateViewMatrix(gl);
         this.updateProjectionMatrix(gl);
     }
@@ -172,6 +188,15 @@ class Camera {
 }
 
 // =============================================================
+// TRANSFORM
+// =============================================================
+class Transform {
+    constructor(options = {}) {
+        this.translation = options.translation ?? [0, 0];
+    }
+}
+
+// =============================================================
 // MESH
 // =============================================================
 class MeshObject {
@@ -181,6 +206,11 @@ class MeshObject {
         this.indexData = options.indexData || null;
         this.dataUsage = options.dataUsage || "STATIC_DRAW";
         this.vertexBufferLayout = options.vertexBufferLayout || [];
+
+        // Transforms
+        this.transform = new Transform(options.transform);
+
+        // Uniforms
         this.uniforms = options.uniforms || {};
 
         // GPU Data
@@ -237,6 +267,10 @@ class MeshObject {
     setupShader(gl) {
         gl.useProgram(this.shader.program);
 
+        // Transforms
+        this.shader.setUniform(gl, "translation", this.transform.translation);
+
+        // Other uniforms
         for (const [key, value] of Object.entries(this.uniforms)) {
             this.shader.setUniform(gl, key, value);
         }
@@ -380,39 +414,78 @@ class GUI {
     }
 
     createGUIFolder() {
-        const cameraFolder = this.gui.addFolder("Camera");
+        const letterF = this.renderSystem.getMeshObject("letterF");
+        const letterFFolder = this.gui.addFolder("LetterF");
 
-        const cameraControls = {
-            up: () => {
-                this.renderSystem.camera.positionY += this.renderSystem.camera.panSpeed;
-            },
-            left: () => {
-                this.renderSystem.camera.positionX -= this.renderSystem.camera.panSpeed;
-            },
-            down: () => {
-                this.renderSystem.camera.positionY -= this.renderSystem.camera.panSpeed;
-            },
-            right: () => {
-                this.renderSystem.camera.positionX += this.renderSystem.camera.panSpeed;
-            },
-            zoomIn: () => {
-                this.renderSystem.camera.zoom += this.renderSystem.camera.zoomSpeed;
-            },
-            zoomOut: () => {
-                this.renderSystem.camera.zoom = Math.max(0.1, this.renderSystem.camera.zoom - this.renderSystem.camera.zoomSpeed);
-            }
-        };
-
-        cameraFolder.add(cameraControls, "up").name("↑ Up");
-        cameraFolder.add(cameraControls, "left").name("← Left");
-        cameraFolder.add(cameraControls, "down").name("↓ Down");
-        cameraFolder.add(cameraControls, "right").name("→ Right");
-        cameraFolder.add(cameraControls, "zoomIn").name("Zoom In");
-        cameraFolder.add(cameraControls, "zoomOut").name("Zoom Out");
+        // Transform
+        const transformFolder = letterFFolder.addFolder("Transform");
+        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
     }
 
     onUpdateGUI() {
+        
+    }
+}
 
+class KeyControls {
+    constructor(options = {}) {
+        this.renderSystem = options.renderSystem;
+        this.createKeyEvents();
+    }
+
+    createKeyEvents() {
+        window.addEventListener("keydown", event => {
+            switch(event.key) {
+                case "ArrowUp":
+                    this.renderSystem.camera.state.panUp = true;
+                    break;
+                case "ArrowLeft":
+                    this.renderSystem.camera.state.panLeft = true;
+                    break;
+                case "ArrowDown":
+                    this.renderSystem.camera.state.panDown = true;
+                    break;
+                case "ArrowRight":
+                    this.renderSystem.camera.state.panRight = true;
+                    break;
+                case "+":
+                case "=":
+                    this.renderSystem.camera.state.zoomIn = true;
+                    break;
+                case "-":
+                case "_":
+                    this.renderSystem.camera.state.zoomOut = true;
+                    break;
+                default:
+            }
+        });
+
+        window.addEventListener("keyup", event => {
+            switch(event.key) {
+                case "ArrowUp":
+                    this.renderSystem.camera.state.panUp = false;
+                    break;
+                case "ArrowLeft":
+                    this.renderSystem.camera.state.panLeft = false;
+                    break;
+                case "ArrowDown":
+                    this.renderSystem.camera.state.panDown = false;
+                    break;
+                case "ArrowRight":
+                    this.renderSystem.camera.state.panRight = false;
+                    break;
+                case "+":
+                case "=":
+                    this.renderSystem.camera.state.zoomIn = false;
+                    break;
+                case "-":
+                case "_":
+                    this.renderSystem.camera.state.zoomOut = false;
+                    break;
+                default:
+            }
+        });
     }
 }
 
@@ -423,6 +496,7 @@ class App {
     constructor() {
         this.renderSystem = null;
         this.gui = null;
+        this.keyControls = null;
         this.init();
         this.play();
     }
@@ -438,6 +512,9 @@ class App {
             renderSystem: this.renderSystem
         });
 
+        this.keyControls = new KeyControls({
+            renderSystem: this.renderSystem
+        });
     }
 
     createShaders() {
@@ -445,12 +522,24 @@ class App {
         const basicShader = new Shader({
             vertexShaderSource: `#version 300 es
                 in vec2 a_position;
+
                 uniform mat3 u_viewMatrix;
                 uniform mat3 u_projectionMatrix;
+                uniform vec2 u_translation;
 
                 void main() {
-                    vec3 viewPosition = u_viewMatrix * vec3(a_position, 1.0);
+                    vec3 localPosition = vec3(a_position, 1.0);
+
+                    mat3 translationMatrix = mat3(
+                        1.0,                0.0,                0.0,
+                        0.0,                1.0,                0.0,
+                        u_translation.x,    u_translation.y,    1.0
+                    );
+
+                    vec3 worldPosition = translationMatrix * localPosition;
+                    vec3 viewPosition = u_viewMatrix * worldPosition;
                     vec3 clipPosition = u_projectionMatrix * viewPosition;
+
                     gl_Position = vec4(clipPosition.xy, 0.0, 1.0);
                 }
             `,
@@ -481,6 +570,11 @@ class App {
                 viewMatrix: {
                     variable: "u_viewMatrix",
                     type: "mat3",
+                    location: null
+                },
+                translation: {
+                    variable: "u_translation",
+                    type: "vec2",
                     location: null
                 },
                 color: {
@@ -655,27 +749,59 @@ class App {
 
     createScene() {
         // Meshes
-        const triangle = new MeshObject({
+        const letterF = new MeshObject({
             shader: this.renderSystem.getShader("basicShader"),
+
+            /*
+                v2-------v3--------v4
+                |\       |\         |
+                |\       |   \      |
+                | \      |      \   |
+                |  \     v6________v5
+                |   \    |
+                |    \   v7_____v8
+                |     \  |  \    |
+                |      \ |    \  |
+                |       \v10____v9
+                |        |
+                |        |
+                v0_______v1
+            */
 
             // CPU DATA
             vertexData: new Float32Array([
-                /*
-                        v2
-                        /\
-                       /  \
-                      /    \
-                    v0------v1
-                */
-                
-                200, 200,
-                400, 200,
-                300, 400
+                -100, -100,
+                -60 , -100,
+                -100,  100,
+                -60 ,  100,
+
+                // Top bar
+                40  ,  100,
+                40  ,   60,
+                -60 ,   60,
+
+                // Middle bar
+                -60 ,  20,
+                0   ,  20,
+                0   , -20,
+                -60 , -20
             ]),
 
             indexData: new Uint16Array([
-                0, 1, 2
+                // LEFT COLUMN
+                0, 1, 2,
+                2, 1, 3,
+
+                // TOP BAR
+                3, 6, 5,
+                3, 5, 4,
+
+                // MIDDLE BAR
+                7, 10, 9,
+                7, 9, 8
             ]),
+
+            dataUsage: "DYNAMIC_DRAW",
 
             vertexBufferLayout: [
                 {
@@ -688,52 +814,14 @@ class App {
                 }
             ],
 
-            uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+            transform: {
+                translation: [300, 200],
             },
 
-            drawMode: "TRIANGLES",
-            drawType: "UNSIGNED_SHORT"
-        });
-
-        const rectangle = new MeshObject({
-            shader: this.renderSystem.getShader("basicShader"),
-
-            // CPU DATA
-            vertexData: new Float32Array([
-                /*
-                    v3--------v2
-                    | \        |
-                    |   \      |
-                    |     \    |
-                    |       \  |
-                    v0________v1
-                */
-                
-                500, 100,
-                900, 100,
-                900, 300,
-                500, 300
-            ]),
-
-            indexData: new Uint16Array([
-                0, 1, 2,
-                0, 2, 3
-            ]),
-
-            vertexBufferLayout: [
-                {
-                    attribute: "position",
-                    size: 2,
-                    type: "FLOAT",
-                    normalized: false,
-                    stride: 2 * Float32Array.BYTES_PER_ELEMENT,
-                    offset: 0 * Float32Array.BYTES_PER_ELEMENT
-                }
-            ],
-
             uniforms: {
-                color: [0.39, 0.33, 0.58, 1.0] // Sckorpio Purple
+                color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
+                translationX: 0,
+                translationY: 0
             },
 
             drawMode: "TRIANGLES",
@@ -741,8 +829,7 @@ class App {
         });
 
         // Add to RenderSystem
-        this.renderSystem.addMeshObject("triangle",triangle);
-        this.renderSystem.addMeshObject("rectangle",rectangle);
+        this.renderSystem.addMeshObject("letterF",letterF);
     }
     
     play() {
