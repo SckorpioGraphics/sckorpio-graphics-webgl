@@ -1,8 +1,15 @@
 # Sckorpio Graphics — WebGL Graphics
 
-<img width="1774" height="1544" alt="ch20" src="https://github.com/user-attachments/assets/072b90cb-4233-4c30-990f-5949c8f326ed" />
-<img width="2158" height="1522" alt="All" src="https://github.com/user-attachments/assets/1246ac72-83b1-425f-a57a-c807e7ae4cde" />
----
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="https://github.com/user-attachments/assets/072b90cb-4233-4c30-990f-5949c8f326ed" width="100%" alt="Chapter 20 — Final Result" />
+    </td>
+    <td align="center" width="50%">
+      <img src="https://github.com/user-attachments/assets/1246ac72-83b1-425f-a57a-c807e7ae4cde" width="100%" alt="WebGL Graphics — Complete Series" />
+    </td>
+  </tr>
+</table>
 
 ## Overview
 
