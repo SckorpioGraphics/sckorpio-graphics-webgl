@@ -192,7 +192,11 @@ class Camera {
 // =============================================================
 class Transform {
     constructor(options = {}) {
-        this.translation = options.translation ?? [0, 0];
+        // Translation
+        this.translation = {
+            x: options.translation?.x ?? 0,
+            y: options.translation?.y ?? 0
+        };
     }
 }
 
@@ -268,7 +272,7 @@ class MeshObject {
         gl.useProgram(this.shader.program);
 
         // Transforms
-        this.shader.setUniform(gl, "translation", this.transform.translation);
+        this.shader.setUniform(gl, "translation", [this.transform.translation.x,this.transform.translation.y]);
 
         // Other uniforms
         for (const [key, value] of Object.entries(this.uniforms)) {
@@ -419,8 +423,8 @@ class GUI {
 
         // Transform
         const transformFolder = letterFFolder.addFolder("Transform");
-        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
-        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform.translation, "x", -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform.translation, "y", -1000, 1000).name("translationY");
     }
 
     onUpdateGUI() {
@@ -815,13 +819,11 @@ class App {
             ],
 
             transform: {
-                translation: [300, 200],
+                translation: {x: 300, y: 200},
             },
 
             uniforms: {
                 color: [0.39, 0.33, 0.58, 1.0], // Sckorpio Purple
-                translationX: 0,
-                translationY: 0
             },
 
             drawMode: "TRIANGLES",
