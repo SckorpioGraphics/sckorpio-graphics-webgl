@@ -172,9 +172,20 @@ class Camera {
 // =============================================================
 class Transform {
     constructor(options = {}) {
-        this.translation = options.translation ?? [0, 0];
-        this.rotation = options.rotation ?? 0;
-        this.pivot = options.pivot ?? [0, 0];
+        // Translation
+        this.translation = {
+            x: options.translation?.x ?? 0,
+            y: options.translation?.y ?? 0
+        };
+        // Rotation (degrees)
+        this.rotation = {
+            angle: options.rotation?.angle ?? 0
+        };
+        // Pivot
+        this.pivot = {
+            x: options.pivot?.x ?? 0,
+            y: options.pivot?.y ?? 0
+        };
     }
 }
 
@@ -254,9 +265,9 @@ class MeshObject {
         gl.useProgram(this.shader.program);
 
         // Transform uniforms
-        this.shader.setUniform(gl, "translation", this.transform.translation);
-        this.shader.setUniform(gl, "rotation", this.transform.rotation);
-        this.shader.setUniform(gl, "pivot", this.transform.pivot);
+        this.shader.setUniform(gl, "translation", [this.transform.translation.x,this.transform.translation.y]);
+        this.shader.setUniform(gl, "rotation", this.transform.rotation.angle);
+        this.shader.setUniform(gl, "pivot", [this.transform.pivot.x,this.transform.pivot.y]);
 
         // Other uniforms
         for (const [key, value] of Object.entries(this.uniforms)) {
@@ -429,11 +440,11 @@ class GUI {
 
         // Transform
         const transformFolder = letterFFolder.addFolder("Transform");
-        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
-        transformFolder.add(letterF.transform.translation, 1, -1000, 1000).name("translationX");
-        transformFolder.add(letterF.transform, "rotation", 0, 360).name("rotation");
-        transformFolder.add(letterF.transform.pivot, 0, -200, 200).name("pivotX");
-        transformFolder.add(letterF.transform.pivot, 1, -200, 200).name("pivotY");
+        transformFolder.add(letterF.transform.translation, "x", -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform.translation, "y", -1000, 1000).name("translationY");
+        transformFolder.add(letterF.transform.rotation, "angle", 0, 360).name("rotation");
+        transformFolder.add(letterF.transform.pivot, "x", -200, 200).name("pivotX");
+        transformFolder.add(letterF.transform.pivot, "y", -200, 200).name("pivotY");
     }
 }
 
@@ -784,9 +795,9 @@ class App {
             }],
 
             transform: {
-                translation: [200, 100],
-                rotation: 0,
-                pivot: [0, 0]
+                translation: {x: 200, y: 100},
+                rotation: {angle: 0},
+                pivot: {x: 0, y: 0}
             },
 
             uniforms: {
@@ -841,16 +852,16 @@ class App {
         const pivot = this.renderSystem.getMeshObject("pivot");
 
         // Visual pivot position = object translation + local pivot
-        pivot.transform.translation[0] =
-            letterF.transform.translation[0] + letterF.transform.pivot[0];
+        pivot.transform.translation.x =
+            letterF.transform.translation.x + letterF.transform.pivot.x;
 
-        pivot.transform.translation[1] =
-            letterF.transform.translation[1] + letterF.transform.pivot[1];
+        pivot.transform.translation.y =
+            letterF.transform.translation.y + letterF.transform.pivot.y;
 
         // The pivot marker itself should not rotate around its own pivot
-        pivot.transform.rotation = 0;
-        pivot.transform.pivot[0] = 0;
-        pivot.transform.pivot[1] = 0;
+        pivot.transform.rotation.angle = 0;
+        pivot.transform.pivot.x = 0;
+        pivot.transform.pivot.y = 0;
     }
 
     play() {
