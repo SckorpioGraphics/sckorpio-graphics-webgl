@@ -189,18 +189,33 @@ class Camera {
 // =============================================================
 class Transform {
     constructor(options = {}) {
-        this.translation = options.translation ?? [0, 0];
-        this.rotation = options.rotation ?? 0;
-        this.scale = options.scale ?? [1.0, 1.0];
+        // Translation
+        this.translation = {
+            x: options.translation?.x ?? 0,
+            y: options.translation?.y ?? 0
+        };
+
+        // Rotation (degrees)
+        this.rotation = {
+            angle: options.rotation?.angle ?? 0
+        };
+
+        // Scale
+        this.scale = {
+            x: options.scale?.x ?? 1.0,
+            y: options.scale?.y ?? 1.0
+        };
+
+        // Model
         this.modelMatrix = mat3.create();
         this.updateModelMatrix();
     }
 
     updateModelMatrix() {
         const matrix = mat3.create();
-        mat3.translate(matrix, matrix, [this.translation[0], this.translation[1]]);
-        mat3.rotate(matrix, matrix, this.rotation * Math.PI / 180);
-        mat3.scale(matrix, matrix, [this.scale[0], this.scale[1]]);
+        mat3.translate(matrix, matrix, [this.translation.x,this.translation.y]);
+        mat3.rotate(matrix, matrix, this.rotation.angle * Math.PI / 180);
+        mat3.scale(matrix, matrix, [this.scale.x, this.scale.y]);
         this.modelMatrix = matrix;
     }
 }
@@ -430,30 +445,30 @@ class GUI {
         const triangle = this.renderSystem.getMeshObject("triangle");
         const triangleFolder = this.gui.addFolder("Triangle");
         const triangleTransformFolder = triangleFolder.addFolder("Transform");
-        triangleTransformFolder.add(triangle.transform.translation, 0, -1000, 1000).name("translationX");
-        triangleTransformFolder.add(triangle.transform.translation, 1, -1000, 1000).name("translationY");
-        triangleTransformFolder.add(triangle.transform, "rotation", 0, 360).name("rotation");
-        triangleTransformFolder.add(triangle.transform.scale, 0, -5, 5).name("scaleX");
-        triangleTransformFolder.add(triangle.transform.scale, 1, -5, 5).name("scaleY");
+        triangleTransformFolder.add(triangle.transform.translation, "x", -1000, 1000).name("translationX");
+        triangleTransformFolder.add(triangle.transform.translation, "y", -1000, 1000).name("translationY");
+        triangleTransformFolder.add(triangle.transform.rotation, "angle", 0, 360).name("rotation");
+        triangleTransformFolder.add(triangle.transform.scale, "x", -5, 5).name("scaleX");
+        triangleTransformFolder.add(triangle.transform.scale, "y", -5, 5).name("scaleY");
 
         const rectangle = this.renderSystem.getMeshObject("rectangle");
         const rectangleFolder = this.gui.addFolder("Rectangle");
         const rectangleTransformFolder = rectangleFolder.addFolder("Transform");
-        rectangleTransformFolder.add(rectangle.transform.translation, 0, -1000, 1000).name("translationX");
-        rectangleTransformFolder.add(rectangle.transform.translation, 1, -1000, 1000).name("translationY");
-        rectangleTransformFolder.add(rectangle.transform, "rotation", 0, 360).name("rotation");
-        rectangleTransformFolder.add(rectangle.transform.scale, 0, -5, 5).name("scaleX");
-        rectangleTransformFolder.add(rectangle.transform.scale, 1, -5, 5).name("scaleY");
+        rectangleTransformFolder.add(rectangle.transform.translation, "x", -1000, 1000).name("translationX");
+        rectangleTransformFolder.add(rectangle.transform.translation, "y", -1000, 1000).name("translationY");
+        rectangleTransformFolder.add(rectangle.transform.rotation, "angle", 0, 360).name("rotation");
+        rectangleTransformFolder.add(rectangle.transform.scale, "x", -5, 5).name("scaleX");
+        rectangleTransformFolder.add(rectangle.transform.scale, "y", -5, 5).name("scaleY");
 
 
         const letterF = this.renderSystem.getMeshObject("letterF");
         const letterFFolder = this.gui.addFolder("LetterF");
         const letterFTransformFolder = letterFFolder.addFolder("Transform");
-        letterFTransformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
-        letterFTransformFolder.add(letterF.transform.translation, 1, -1000, 1000).name("translationY");
-        letterFTransformFolder.add(letterF.transform, "rotation", 0, 360).name("rotation");
-        letterFTransformFolder.add(letterF.transform.scale, 0, -5, 5).name("scaleX");
-        letterFTransformFolder.add(letterF.transform.scale, 1, -5, 5).name("scaleY");
+        letterFTransformFolder.add(letterF.transform.translation, "x", -1000, 1000).name("translationX");
+        letterFTransformFolder.add(letterF.transform.translation, "y", -1000, 1000).name("translationY");
+        letterFTransformFolder.add(letterF.transform.rotation, "angle", 0, 360).name("rotation");
+        letterFTransformFolder.add(letterF.transform.scale, "x", -5, 5).name("scaleX");
+        letterFTransformFolder.add(letterF.transform.scale, "y", -5, 5).name("scaleY");
     }
 
     onUpdateGUI() {
@@ -839,9 +854,9 @@ class App {
             ],
 
             transform: {
-                translation: [0, 0],
-                rotation: 0,
-                scale: [1.0, 1.0]
+                translation: {x: 0, y: 0},
+                rotation: {angle: 0},
+                scale: {x: 1.0, y:1.0}
             },
 
             uniforms: {
@@ -888,9 +903,9 @@ class App {
             ],
 
             transform: {
-                translation: [600, 300],
-                rotation: 0,
-                scale: [1.0, 1.0]
+                translation: {x: 600, y: 300},
+                rotation: {angle: 0},
+                scale: {x: 1.0, y:1.0}
             },
 
             uniforms: {
@@ -938,9 +953,9 @@ class App {
             ],
 
             transform: {
-                translation: [0, 300],
-                rotation: 0,
-                scale: [1.0, 1.0]
+                translation: {x: 0, y: 300},
+                rotation: {angle: 0},
+                scale: {x: 1.0, y:1.0}
             },
 
             uniforms: {

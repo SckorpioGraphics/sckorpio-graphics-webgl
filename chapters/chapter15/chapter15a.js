@@ -190,9 +190,20 @@ class Camera {
 // =============================================================
 class Transform {
     constructor(options = {}) {
-        this.translation = options.translation ?? [0, 0];
-        this.rotation = options.rotation ?? 0;
-        this.scale = options.scale ?? [1.0, 1.0];
+        // Translation
+        this.translation = {
+            x: options.translation?.x ?? 0,
+            y: options.translation?.y ?? 0
+        };
+        // Rotation (degrees)
+        this.rotation = {
+            angle: options.rotation?.angle ?? 0
+        };
+        // Scale
+        this.scale = {
+            x: options.scale?.x ?? 1.0,
+            y: options.scale?.y ?? 1.0
+        };
     }
 }
 
@@ -268,9 +279,9 @@ class MeshObject {
         gl.useProgram(this.shader.program);
 
         // Transforms
-        this.shader.setUniform(gl, "translation", this.transform.translation);
-        this.shader.setUniform(gl, "rotation", this.transform.rotation);
-        this.shader.setUniform(gl, "scale", this.transform.scale);
+        this.shader.setUniform(gl, "translation", [this.transform.translation.x,this.transform.translation.y]);
+        this.shader.setUniform(gl, "rotation", this.transform.rotation.angle);
+        this.shader.setUniform(gl, "scale", [this.transform.scale.x, this.transform.scale.y]);
 
         // Other uniforms
         for (const [key, value] of Object.entries(this.uniforms)) {
@@ -421,11 +432,11 @@ class GUI {
 
         // Transform
         const transformFolder = letterFFolder.addFolder("Transform");
-        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
-        transformFolder.add(letterF.transform.translation, 1, -1000, 1000).name("translationY");
-        transformFolder.add(letterF.transform, "rotation", 0, 360).name("rotation");
-        transformFolder.add(letterF.transform.scale, 0, -5, 5).name("scaleX");
-        transformFolder.add(letterF.transform.scale, 1, -5, 5).name("scaleY");
+        transformFolder.add(letterF.transform.translation, "x", -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform.translation, "y", -1000, 1000).name("translationY");
+        transformFolder.add(letterF.transform.rotation, "angle", 0, 360).name("rotation");
+        transformFolder.add(letterF.transform.scale, "x", -5, 5).name("scaleX");
+        transformFolder.add(letterF.transform.scale, "y", -5, 5).name("scaleY");
     }
 
     onUpdateGUI() {
@@ -845,9 +856,9 @@ class App {
             ],
 
             transform: {
-                translation: [300, 200],
-                rotation: 30,
-                scale: [1.4, 1.4]
+                translation: {x: 300, y: 200},
+                rotation: {angle: 30},
+                scale: {x: 1.4, y: 1.4}
             },
 
             uniforms: {
