@@ -191,9 +191,18 @@ class Camera {
 // =============================================================
 class Transform {
     constructor(options = {}) {
-        this.translation = options.translation ?? [0, 0];
-        this.rotation = options.rotation ?? 0;
-        this.scale = options.scale ?? 1.0;
+        // Translation
+        this.translation = {
+            x: options.translation?.x ?? 0,
+            y: options.translation?.y ?? 0
+        };
+        // Rotation (degrees)
+        this.rotation = {
+            angle: options.rotation?.angle ?? 0
+        };
+        this.scale = {
+            value: options.scale?.value ?? 1.0
+        };
     }
 }
 
@@ -269,9 +278,9 @@ class MeshObject {
         gl.useProgram(this.shader.program);
 
         // Transforms
-        this.shader.setUniform(gl, "translation", this.transform.translation);
-        this.shader.setUniform(gl, "rotation", this.transform.rotation);
-        this.shader.setUniform(gl, "scale", this.transform.scale);
+        this.shader.setUniform(gl, "translation", [this.transform.translation.x,this.transform.translation.y]);
+        this.shader.setUniform(gl, "rotation", this.transform.rotation.angle);
+        this.shader.setUniform(gl, "scale", this.transform.scale.value);
 
         // Other uniforms
         for (const [key, value] of Object.entries(this.uniforms)) {
@@ -422,10 +431,10 @@ class GUI {
 
         // Transform
         const transformFolder = letterFFolder.addFolder("Transform");
-        transformFolder.add(letterF.transform.translation, 0, -1000, 1000).name("translationX");
-        transformFolder.add(letterF.transform.translation, 1, -1000, 1000).name("translationX");
-        transformFolder.add(letterF.transform, "rotation", 0, 360).name("rotation");
-        transformFolder.add(letterF.transform, "scale", -5, 5).name("scale");
+        transformFolder.add(letterF.transform.translation, "x", -1000, 1000).name("translationX");
+        transformFolder.add(letterF.transform.translation, "y", -1000, 1000).name("translationY");
+        transformFolder.add(letterF.transform.rotation, "angle", 0, 360).name("rotation");
+        transformFolder.add(letterF.transform.scale, "value", -5, 5).name("scale");
     }
 
     onUpdateGUI() {
@@ -841,9 +850,9 @@ class App {
             ],
 
             transform: {
-                translation: [300, 200],
-                rotation: 30,
-                scale: 0.6
+                translation: {x: 300, y: 200},
+                rotation: {angle: 30},
+                scale: {value: 0.6}
             },
 
             uniforms: {
