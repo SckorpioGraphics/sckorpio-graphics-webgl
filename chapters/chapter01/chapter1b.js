@@ -12,7 +12,7 @@ class Shader {
         this.vertexShaderSource = options.vertexShaderSource;
         this.fragmentShaderSource = options.fragmentShaderSource;
         this.program = null;
-        this.attributes = options.attributes || {};
+        this.attributes = options.attributes ?? {};
     }
 
     createShader(gl, type, source) {
@@ -72,15 +72,18 @@ class Shader {
 // =============================================================
 class MeshObject {
     constructor(options = {}) {
+        // enabled
+        this.enabled = options.enabled ?? true;
+        
         // CPU Data
         this.vertexData = options.vertexData;
-        this.vertexBufferLayout = options.vertexBufferLayout || [];
+        this.vertexBufferLayout = options.vertexBufferLayout ?? [];
 
         // GPU Data
         this.shader = options.shader;
-        this.drawMode = options.drawMode || "TRIANGLES";
+        this.drawMode = options.drawMode ?? "TRIANGLES";
         this.drawCount = options.drawCount;
-        this.drawOffset = options.drawOffset || 0;
+        this.drawOffset = options.drawOffset ?? 0;
 
         // GPU Resources
         this.vao = null;
@@ -148,7 +151,7 @@ class RenderSystem {
         const width = (this.canvas.clientWidth * multiplier) | 0;
         const height = (this.canvas.clientHeight * multiplier) | 0;
 
-        if(this.canvas.width !== width || this.canvas.height !== height) {
+        if(this.canvas.width !== width ?? this.canvas.height !== height) {
             this.canvas.width = width;
             this.canvas.height = height;
         }
@@ -203,7 +206,9 @@ class RenderSystem {
         gl.clear(gl.COLOR_BUFFER_BIT);
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
-            meshObject.draw(gl);
+            if(meshObject.enabled){
+                meshObject.draw(gl);
+            }
         }  
     }
 }

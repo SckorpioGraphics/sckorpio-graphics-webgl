@@ -16,8 +16,8 @@ class Shader {
         this.fragmentShaderSource = options.fragmentShaderSource;
 
         this.program = null;
-        this.attributes = options.attributes || {};
-        this.uniforms = options.uniforms || {};
+        this.attributes = options.attributes ?? {};
+        this.uniforms = options.uniforms ?? {};
     }
 
     createShader(gl, type, source) {
@@ -76,7 +76,7 @@ class Shader {
     setUniform(gl, key, value) {
         const uniform = this.uniforms[key];
 
-        if (!uniform || uniform.location === null) return;
+        if (!uniform ?? uniform.location === null) return;
 
         switch (uniform.type) {
             case "float":
@@ -123,11 +123,11 @@ class Texture {
         this.image = null;
         this.loaded = false;
 
-        this.width = options.width || 8;
-        this.height = options.height || 8;
-        this.tileSize = options.tileSize || 4;
-        this.color1 = options.color1 || [0.39, 0.33, 0.58];
-        this.color2 = options.color2 || [1.0, 1.0, 1.0];
+        this.width = options.width ?? 8;
+        this.height = options.height ?? 8;
+        this.tileSize = options.tileSize ?? 4;
+        this.color1 = options.color1 ?? [0.39, 0.33, 0.58];
+        this.color2 = options.color2 ?? [1.0, 1.0, 1.0];
     }
 
     bind(gl, textureUnit = 0) {
@@ -314,25 +314,28 @@ class Transform {
 // =============================================================
 class MeshObject {
     constructor(options = {}) {
+        // enabled
+        this.enabled = options.enabled ?? true;
+        
         // CPU Data
         this.vertexData = options.vertexData;
-        this.indexData = options.indexData || null;
-        this.dataUsage = options.dataUsage || "STATIC_DRAW";
-        this.vertexBufferLayout = options.vertexBufferLayout || [];
+        this.indexData = options.indexData ?? null;
+        this.dataUsage = options.dataUsage ?? "STATIC_DRAW";
+        this.vertexBufferLayout = options.vertexBufferLayout ?? [];
 
         // Transforms
         this.transform = new Transform(options.transform);
 
         // Uniforms
-        this.uniforms = options.uniforms || {};
+        this.uniforms = options.uniforms ?? {};
 
         // GPU Data
         this.shader = options.shader;
         this.texture = options.texture;
-        this.drawMode = options.drawMode || "TRIANGLES";
-        this.drawCount = options.drawCount || 0;
-        this.drawOffset = options.drawOffset || 0;
-        this.drawType = options.drawType || "UNSIGNED_SHORT";
+        this.drawMode = options.drawMode ?? "TRIANGLES";
+        this.drawCount = options.drawCount ?? 0;
+        this.drawOffset = options.drawOffset ?? 0;
+        this.drawType = options.drawType ?? "UNSIGNED_SHORT";
 
         // GPU Resources
         this.vao = null;
@@ -452,7 +455,7 @@ class RenderSystem {
         const width = (this.canvas.clientWidth * multiplier) | 0;
         const height = (this.canvas.clientHeight * multiplier) | 0;
 
-        if(this.canvas.width !== width || this.canvas.height !== height) {
+        if(this.canvas.width !== width ?? this.canvas.height !== height) {
             this.canvas.width = width;
             this.canvas.height = height;
         }
@@ -536,7 +539,9 @@ class RenderSystem {
         
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
-            meshObject.draw(gl);
+            if(meshObject.enabled){
+                meshObject.draw(gl);
+            }
         }  
     }
 }

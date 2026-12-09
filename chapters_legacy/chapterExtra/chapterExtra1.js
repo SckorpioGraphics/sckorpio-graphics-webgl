@@ -139,7 +139,7 @@ const renderSystem = {
         const width = this.canvas.clientWidth | 0;
         const height = this.canvas.clientHeight | 0;
 
-        if (this.canvas.width !== width || this.canvas.height !== height) {
+        if (this.canvas.width !== width ?? this.canvas.height !== height) {
             this.canvas.width = width;
             this.canvas.height = height;
         }

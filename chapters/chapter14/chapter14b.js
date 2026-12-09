@@ -17,8 +17,8 @@ class Shader {
         this.fragmentShaderSource = options.fragmentShaderSource;
 
         this.program = null;
-        this.attributes = options.attributes || {};
-        this.uniforms = options.uniforms || {};
+        this.attributes = options.attributes ?? {};
+        this.uniforms = options.uniforms ?? {};
     }
 
     createShader(gl, type, source) {
@@ -79,7 +79,7 @@ class Shader {
     setUniform(gl, key, value) {
         const uniform = this.uniforms[key];
 
-        if (!uniform || uniform.location === null) return;
+        if (!uniform ?? uniform.location === null) return;
 
         switch (uniform.type) {
             case "float":
@@ -194,24 +194,27 @@ class Transform {
 // =============================================================
 class MeshObject {
     constructor(options = {}) {
+        // enabled
+        this.enabled = options.enabled ?? true;
+        
         // CPU Data
         this.vertexData = options.vertexData;
-        this.indexData = options.indexData || null;
-        this.dataUsage = options.dataUsage || "STATIC_DRAW";
-        this.vertexBufferLayout = options.vertexBufferLayout || [];
+        this.indexData = options.indexData ?? null;
+        this.dataUsage = options.dataUsage ?? "STATIC_DRAW";
+        this.vertexBufferLayout = options.vertexBufferLayout ?? [];
 
         // Transform
         this.transform = new Transform(options.transform);
 
         // Shader and uniforms
         this.shader = options.shader;
-        this.uniforms = options.uniforms || {};
+        this.uniforms = options.uniforms ?? {};
 
         // Draw configuration
-        this.drawMode = options.drawMode || "TRIANGLES";
-        this.drawCount = options.drawCount || 0;
-        this.drawOffset = options.drawOffset || 0;
-        this.drawType = options.drawType || "UNSIGNED_SHORT";
+        this.drawMode = options.drawMode ?? "TRIANGLES";
+        this.drawCount = options.drawCount ?? 0;
+        this.drawOffset = options.drawOffset ?? 0;
+        this.drawType = options.drawType ?? "UNSIGNED_SHORT";
         this.renderOrder = options.renderOrder ?? 0;
 
         // GPU Resources
@@ -331,7 +334,7 @@ class RenderSystem {
         const width = (this.canvas.clientWidth * multiplier) | 0;
         const height = (this.canvas.clientHeight * multiplier) | 0;
 
-        if (this.canvas.width !== width || this.canvas.height !== height) {
+        if (this.canvas.width !== width ?? this.canvas.height !== height) {
             this.canvas.width = width;
             this.canvas.height = height;
         }
@@ -418,7 +421,9 @@ class RenderSystem {
 
         // Render meshes
         for (const meshObject of Object.values(this.meshObjects)) {
-            meshObject.draw(gl);
+            if(meshObject.enabled){
+                meshObject.draw(gl);
+            }
         }
     }
 }

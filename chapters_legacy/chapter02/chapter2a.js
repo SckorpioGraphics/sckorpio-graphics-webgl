@@ -147,7 +147,7 @@ Keep its methods in this order:
       resizeCanvasToDisplaySize(multiplier = 1) {
           const width = (this.canvas.clientWidth * multiplier) | 0;
           const height = (this.canvas.clientHeight * multiplier) | 0;
-          if (this.canvas.width !== width ||
+          if (this.canvas.width !== width ??
               this.canvas.height !== height) {
               this.canvas.width = width;
               this.canvas.height = height;
