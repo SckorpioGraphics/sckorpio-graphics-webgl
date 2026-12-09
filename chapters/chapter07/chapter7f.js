@@ -125,9 +125,9 @@ class MeshObject {
         // info
         this.name = options.name ?? "mesh";
         this.enabled = options.enabled ?? true;
+        this.renderOrder = options.renderOrder ?? 0;
         
         // CPU Data
-        this.renderOrder = options.renderOrder ?? 0;
         this.vertexData = options.vertexData;
         this.indexData = options.indexData ?? null;
         this.dataUsage = options.dataUsage ?? "STATIC_DRAW";

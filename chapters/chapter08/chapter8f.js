@@ -141,6 +141,7 @@ class MeshObject {
         // info
         this.name = options.name ?? "mesh";
         this.enabled = options.enabled ?? true;
+        this.renderOrder = options.renderOrder ?? 0;
         
         // CPU Data
         this.vertexData = options.vertexData;
@@ -278,6 +279,13 @@ class RenderSystem {
         return this.meshObjects[name];
     }
 
+    sortMeshes() {
+        this.meshObjects = Object.fromEntries(
+            Object.entries(this.meshObjects)
+                .sort(([, a], [, b]) => a.renderOrder - b.renderOrder)
+        );
+    }
+
     setClearColor(r,g,b,a){
         this.clearColor = [r,g,b,a];
     }
@@ -294,6 +302,8 @@ class RenderSystem {
         for(const meshObject of Object.values(this.meshObjects)) {
             meshObject.init(gl);
         }
+        // sort meshes
+        this.sortMeshes();
     }
 
     update() {

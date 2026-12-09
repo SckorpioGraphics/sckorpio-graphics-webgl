@@ -157,6 +157,7 @@ class MeshObject {
         // info
         this.name = options.name ?? "mesh";
         this.enabled = options.enabled ?? true;
+        this.renderOrder = options.renderOrder ?? 0;
         
         // CPU Data
         this.vertexData = options.vertexData;
@@ -294,6 +295,13 @@ class RenderSystem {
         return this.meshObjects[name];
     }
 
+    sortMeshes() {
+        this.meshObjects = Object.fromEntries(
+            Object.entries(this.meshObjects)
+                .sort(([, a], [, b]) => a.renderOrder - b.renderOrder)
+        );
+    }
+
     setClearColor(r,g,b,a){
         this.clearColor = [r,g,b,a];
     }
@@ -310,6 +318,8 @@ class RenderSystem {
         for(const meshObject of Object.values(this.meshObjects)) {
             meshObject.init(gl);
         }
+        // sort meshes
+        this.sortMeshes();
     }
 
     update() {
@@ -468,8 +478,6 @@ class App {
         const gridDrawCount = gridPositionsData.length / 2.0;
 
         const grid = new MeshObject({
-            renderOrder: 1,
-
             shader: this.renderSystem.getShader("basicShader"),
 
             // CPU DATA
@@ -512,8 +520,6 @@ class App {
         const axisRange = 10000;
 
         const xAxis = new MeshObject({
-            renderOrder: 2,
-
             shader: this.renderSystem.getShader("basicShader"),
 
             // CPU DATA
@@ -547,8 +553,6 @@ class App {
         });
 
         const yAxis = new MeshObject({
-            renderOrder: 2,
-
             shader: this.renderSystem.getShader("basicShader"),
 
             // CPU DATA
