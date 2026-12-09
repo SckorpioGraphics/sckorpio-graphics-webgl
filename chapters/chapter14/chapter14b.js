@@ -79,7 +79,7 @@ class Shader {
     setUniform(gl, key, value) {
         const uniform = this.uniforms[key];
 
-        if (!uniform ?? uniform.location === null) return;
+        if (!uniform || uniform.location === null) return;
 
         switch (uniform.type) {
             case "float":

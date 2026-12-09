@@ -515,7 +515,7 @@ const renderSystem = {
         const width = (this.canvas.clientWidth * multiplier) | 0;
         const height = (this.canvas.clientHeight * multiplier) | 0;
 
-        if(this.canvas.width !== width ?? this.canvas.height !== height) {
+        if(this.canvas.width !== width || this.canvas.height !== height) {
             this.canvas.width = width;
             this.canvas.height = height;
 

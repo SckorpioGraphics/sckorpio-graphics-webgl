@@ -79,7 +79,7 @@ class Shader {
     setUniform(gl, key, value) {
         const uniform = this.uniforms[key];
 
-        if (!uniform ?? uniform.location === null) return;
+        if (!uniform || uniform.location === null) return;
 
         switch (uniform.type) {
             case "float":
@@ -358,7 +358,7 @@ class RenderSystem {
         const width = (this.canvas.clientWidth * multiplier) | 0;
         const height = (this.canvas.clientHeight * multiplier) | 0;
 
-        if(this.canvas.width !== width ?? this.canvas.height !== height) {
+        if(this.canvas.width !== width || this.canvas.height !== height) {
             this.canvas.width = width;
             this.canvas.height = height;
         }
