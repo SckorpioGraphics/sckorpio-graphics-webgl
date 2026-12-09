@@ -204,7 +204,8 @@ class Transform {
 // =============================================================
 class MeshObject {
     constructor(options = {}) {
-        // enabled
+        // info
+        this.name = options.name ?? "mesh";
         this.enabled = options.enabled ?? true;
         
         // CPU Data
@@ -345,6 +346,7 @@ class RenderSystem {
     }
 
     addMeshObject(name, meshObject) {
+        meshObject.name = name;
         this.meshObjects[name] = meshObject;
     }
 

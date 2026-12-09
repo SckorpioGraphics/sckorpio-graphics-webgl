@@ -292,7 +292,8 @@ class Transform {
 // =============================================================
 class MeshObject {
     constructor(options = {}) {
-        // enabled
+        // info
+        this.name = options.name ?? "mesh";
         this.enabled = options.enabled ?? true;
         
         // CPU Data
@@ -456,6 +457,7 @@ class RenderSystem {
     }
 
     addMeshObject(name, meshObject) {
+        meshObject.name = name;
         this.meshObjects[name] = meshObject;
     }
 
@@ -521,7 +523,6 @@ class RenderSystem {
         
         // render meshes
         for(const meshObject of Object.values(this.meshObjects)){
-            console.log(meshObject.enabled);
             if(meshObject.enabled){
                 meshObject.draw(gl);
             }
