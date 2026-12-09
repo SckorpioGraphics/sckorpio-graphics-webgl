@@ -172,10 +172,7 @@ class Texture {
         };
 
         this.image.onerror = () => {
-            console.error(
-                "Could not load texture image:",
-                this.imagePath
-            );
+            console.error("Could not load texture image:", this.filePath);
         };
 
         this.image.src = this.filePath;
